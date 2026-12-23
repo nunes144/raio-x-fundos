@@ -1,0 +1,102 @@
+# raio-x-fundos: atualiza e publica o site sozinho, todo dia.
+# Um computador do GitHub baixa os dados da CVM, do Banco Central e da B3, roda as Fases 1 a 5, confere os
+# números e, se estiver tudo certo, publica a pasta site/ no GitHub Pages. Se uma conferência falhar, nada é
+# publicado e o site continua com a versão anterior.
+name: Atualizar o site
+
+on:
+  schedule:
+    - cron: "17 11 * * 1-6"   # 08:17 em Brasília (11:17 UTC), de segunda a sábado
+  workflow_dispatch:           # e quando você clicar em "Run workflow" na aba Actions
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  atualizar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Pegar o código do repositório
+        uses: actions/checkout@v4
+
+      - name: Instalar o Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Instalar as bibliotecas
+        run: pip install -r requirements.txt
+
+      - name: Recuperar os dados baixados nos dias anteriores
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            data/cvm/informe
+            data/cvm/cda
+            data/referencias
+          key: dados-${{ github.run_id }}
+          restore-keys: dados-
+
+      - name: "Fase 0: cadastro da CVM"
+        run: python -u src/explorar_cadastro.py
+
+      - name: "Fase 1: cadastro final, taxas e condições"
+        run: python -u src/montar_cadastro.py
+
+      - name: "Fase 2: informe diário (só o que falta)"
+        run: python -u src/baixar_informes.py
+
+      - name: "Fase 2: série de cotas limpa"
+        run: python -u src/montar_cotas.py
+
+      - name: "Fase 3: CDI, dólar e Ibovespa"
+        run: python -u src/baixar_referencias.py
+
+      - name: "Fase 4: carteiras e fundos espelho"
+        run: python -u src/baixar_carteiras.py
+
+      - name: "Fase 3: métricas"
+        run: python -u src/calcular_metricas.py
+
+      - name: "Fase 5: dados do site"
+        run: python -u src/gerar_site.py
+
+      - name: Guardar os dados baixados para amanhã
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            data/cvm/informe
+            data/cvm/cda
+            data/referencias
+          key: dados-${{ github.run_id }}
+
+      - name: Conferir os números antes de publicar
+        run: python -u src/conferir_site.py
+
+      - name: Preparar o GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Empacotar o site
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  publicar:
+    needs: atualizar
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.publicacao.outputs.page_url }}
+    steps:
+      - name: Publicar no GitHub Pages
+        id: publicacao
+        uses: actions/deploy-pages@v4

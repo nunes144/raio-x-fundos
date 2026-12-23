@@ -5,6 +5,8 @@ rendeu de verdade contra o CDI, se é consistente, quanto arrisca, o que tem den
 e como se compara com fundos parecidos. Tudo com dados oficiais da CVM, atualizado sozinho todo dia, e explicado em
 português simples.
 
+**Site: https://nunes144.github.io/raio-x-fundos/** (atualizado sozinho de segunda a sábado de manhã)
+
 **Análise informativa, não recomendação de investimento.** O site mostra fatos e comparações; não diz para comprar,
 vender ou manter nenhum fundo.
 
@@ -29,7 +31,16 @@ python src/explorar_cadastro.py
 python src/montar_cadastro.py
 python -u src/baixar_informes.py
 python -u src/montar_cotas.py
+python -u src/baixar_referencias.py
+python -u src/baixar_carteiras.py
+python -u src/calcular_metricas.py
+python -u src/gerar_site.py
+python -u src/conferir_site.py
+python -m http.server 8000 --directory site
 ```
+
+Depois do último comando, o site fica em http://localhost:8000. No GitHub, o arquivo
+`.github/workflows/atualizar.yml` faz tudo isso sozinho todo dia e publica no GitHub Pages.
 
 Os dados ficam em `data/` e as saídas em `outputs/`. As duas pastas não vão para o GitHub.
 
@@ -40,10 +51,10 @@ Os dados ficam em `data/` e as saídas em `outputs/`. As duas pastas não vão p
 | 0 | Escopo e regras: quais fundos entram, quais métricas, como escrever para leigos sem recomendar | feita |
 | 1 | Cadastro: uma linha por classe, com fundo, gestor, taxas, aplicação mínima e prazo de resgate | feita |
 | 2 | Cotas diárias: histórico de cota, patrimônio, aplicações, resgates e cotistas, conferido | feita |
-| 3 | Métricas: retorno contra o CDI, consistência, risco, comparação com pares, viés de sobrevivência | |
-| 4 | Carteira (CDA): o que tem dentro e o teste do "Ibovespa disfarçado" | |
-| 5 | Site, primeira versão: busca e página do fundo no GitHub Pages | |
-| 6 | Automação: GitHub Actions atualizando tudo todo dia | |
+| 3 | Métricas: retorno contra o CDI, consistência, risco, comparação com pares, viés de sobrevivência | feita (falta o viés de sobrevivência no ranking) |
+| 4 | Carteira (CDA): o que tem dentro e o teste do "Ibovespa disfarçado" | em andamento (fundos espelho feitos) |
+| 5 | Site, primeira versão: busca e página do fundo no GitHub Pages | feita |
+| 6 | Automação: GitHub Actions atualizando tudo todo dia | feita |
 | 7 | IA: explicação de cada fundo com os números conferidos; busca nos regulamentos | |
 | 8 | Uso real: medir o uso e avisar sobre mudanças importantes | |
 
@@ -107,6 +118,45 @@ As regras de limpeza saíram de uma investigação dos dados (`src/investigar_in
 Conferências: nenhum dia repetido, nenhuma cota zerada, e os grandes fundos DI renderam de 14,1% a 14,3% em 12 meses,
 perto do CDI do período.
 
+## Fase 3: as métricas
+
+`src/baixar_referencias.py` baixa o CDI e o dólar (PTAX) do Banco Central e o Ibovespa da B3, e monta um índice do
+CDI acumulado: o CDI rendido entre duas datas é a divisão dos dois índices, como a cota de um fundo.
+`src/calcular_metricas.py` calcula, para cada classe, em 12, 36 e 60 meses:
+
+- **retorno** e **% do CDI**, e a diferença para a referência (Ibovespa para ações, dólar para cambial);
+- **oscilação** (volatilidade anualizada) e **pior queda** (a maior perda de um pico até o ponto mais baixo seguinte);
+- **posição entre fundos parecidos** (percentil no grupo ANBIMA; 100 = melhor). Entram no ranking só as classes com a
+  janela completa e pelo menos R$ 10 milhões, em grupos com pelo menos 10 famílias de fundos;
+- **consistência**: em quantas janelas de 12 meses, nos últimos 5 anos, o fundo ganhou da sua referência.
+
+O que os números mostram (dezembro de 2026): só 37% dos fundos de ações ganharam do Ibovespa em 12 meses; a mediana
+dos fundos de renda fixa conservadores fica em 98% do CDI; e o fundo DI típico perde do CDI em 3 de cada 4 janelas de
+12 meses, porque a taxa come a diferença.
+
+## Fase 4: as carteiras e os fundos espelho
+
+`src/baixar_carteiras.py` baixa a carteira mensal dos fundos (CDA) e acha os **fundos espelho**: fundos de cotas com
+95% ou mais do patrimônio num único outro fundo. São 3 mil classes do site, mais de um terço delas; o fundo
+principal com mais espelhos tem 35. No ranking, um fundo e os seus espelhos formam uma **família** e contam uma vez só (as
+6.062 classes do ranking de 12 meses são 3.901 famílias); no site, cada espelho aponta para o fundo principal, e o
+principal lista os seus espelhos.
+
+## Fase 5: o site
+
+`src/gerar_site.py` escreve os dados do site em `site/dados/` (um arquivo por fundo, mais a lista da busca), e as
+páginas em `site/` leem esses arquivos. É um site estático: sem servidor e sem banco de dados no ar. Cada página
+mostra os números com uma frase explicando o que querem dizer, a posição entre fundos parecidos, o gráfico de
+"quanto viraram R$ 100", custos e prazos, e avisos automáticos (fundo pequeno, histórico curto, informe atrasado,
+salto de cota suspeito, taxa não informada separadamente).
+
+## Fase 6: no ar, todo dia
+
+O GitHub Actions (`.github/workflows/atualizar.yml`) roda de segunda a sábado às 8h17 de Brasília: baixa só o que
+falta (os dados dos dias anteriores ficam guardados no cache do GitHub), roda as Fases 1 a 5 e publica no GitHub
+Pages. Antes de publicar, `src/conferir_site.py` confere o número de fundos, a data dos dados, o CDI de 12 meses e o
+maior fundo de renda fixa; se algo vier absurdo, nada é publicado e o site continua com a versão anterior.
+
 ## Por que a unidade é a classe de cotas
 
 Desde a Resolução CVM 175, um fundo pode ter várias classes de cotas, e cada classe tem carteira, cota e regras
@@ -115,4 +165,5 @@ quando a diferença é só a taxa ou o público). Por isso, o site analisa class
 
 ## Licença
 
-Código sob a licença MIT. Dados: Portal de Dados Abertos da CVM, sob a licença ODbL.
+Código sob a licença MIT. Dados: Portal de Dados Abertos da CVM, sob a licença ODbL; os dados derivados publicados
+no site (pasta `site/dados/`) ficam sob a mesma licença ODbL. CDI e dólar: Banco Central do Brasil. Ibovespa: B3.
