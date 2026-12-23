@@ -27,6 +27,8 @@ py -m venv .venv
 pip install -r requirements.txt
 python src/explorar_cadastro.py
 python src/montar_cadastro.py
+python -u src/baixar_informes.py
+python -u src/montar_cotas.py
 ```
 
 Os dados ficam em `data/` e as saídas em `outputs/`. As duas pastas não vão para o GitHub.
@@ -37,7 +39,7 @@ Os dados ficam em `data/` e as saídas em `outputs/`. As duas pastas não vão p
 |---|---|---|
 | 0 | Escopo e regras: quais fundos entram, quais métricas, como escrever para leigos sem recomendar | feita |
 | 1 | Cadastro: uma linha por classe, com fundo, gestor, taxas, aplicação mínima e prazo de resgate | feita |
-| 2 | Cotas diárias: histórico de cota, patrimônio, aplicações, resgates e cotistas, conferido | |
+| 2 | Cotas diárias: histórico de cota, patrimônio, aplicações, resgates e cotistas, conferido | feita |
 | 3 | Métricas: retorno contra o CDI, consistência, risco, comparação com pares, viés de sobrevivência | |
 | 4 | Carteira (CDA): o que tem dentro e o teste do "Ibovespa disfarçado" | |
 | 5 | Site, primeira versão: busca e página do fundo no GitHub Pages | |
@@ -79,7 +81,31 @@ O que apareceu no caminho:
   porque desde a RCVM 175 ela pode estar dividida entre administração, gestão e distribuição: o site mostra "não
   informada separadamente", nunca 0%. O retorno não depende disso, porque a cota já é líquida de todas as taxas.
 - **Histórico.** Os fundos adaptados à RCVM 175 saíram do cadastro antigo, e a data de início da classe é a do regime
-  novo. A ligação com o passado de cada fundo vai ser feita na Fase 2, pela série de cotas do informe diário.
+  novo. A ligação com o passado de cada fundo foi resolvida na Fase 2, pela série de cotas do informe diário.
+
+## Fase 2: as cotas
+
+`src/baixar_informes.py` baixa o informe diário da CVM desde janeiro de 2021 (36,6 milhões de linhas, um arquivo
+Parquet por mês) e `src/montar_cotas.py` monta a tabela `cotas`: uma linha por classe por dia útil, com cota,
+patrimônio, captação, resgate, cotistas e o retorno do dia. São 9,4 milhões de linhas de 8,3 mil classes (as do site e
+as encerradas, para as comparações não terem viés de sobrevivência).
+
+As regras de limpeza saíram de uma investigação dos dados (`src/investigar_informe.py`), não de chute:
+
+- **Histórico.** Em 91% do patrimônio do site, o CNPJ continuou o mesmo na adaptação à RCVM 175 e a série já vem
+  ligada. Quase todas as outras classes são fundos novos de verdade; só 26 (R$ 11 bilhões) são adaptadas com a série
+  começando na classe nova, e aparecem com o histórico que têm.
+- **Linhas repetidas.** Desde outubro de 2024, um fundo de classe única informa duas linhas com o mesmo CNPJ: a do
+  fundo e a da classe. A da classe é a certa (a do fundo chega a ter valores absurdos).
+- **Cotas zeradas** saem: quase todas são de fundos fechando.
+- **Erros de um dia** (a cota pula mais de 30% e volta no dia seguinte) saem.
+- **Saltos grandes que ficam.** Em 26/10/2026, primeiro pregão depois do segundo turno, o Ibovespa caiu 13,88% e o
+  índice de small caps 26,92%; 158 classes caíram mais de 30% no mesmo dia. Apagar esses saltos esconderia o risco
+  real dos fundos. Um salto num dia em que 10 ou mais classes saltaram junto é de mercado; os outros ficam marcados
+  como suspeitos, para revisão, sem serem apagados.
+
+Conferências: nenhum dia repetido, nenhuma cota zerada, e os grandes fundos DI renderam de 14,1% a 14,3% em 12 meses,
+perto do CDI do período.
 
 ## Por que a unidade é a classe de cotas
 
