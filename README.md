@@ -26,6 +26,7 @@ py -m venv .venv
 .venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 python src/explorar_cadastro.py
+python src/montar_cadastro.py
 ```
 
 Os dados ficam em `data/` e as saídas em `outputs/`. As duas pastas não vão para o GitHub.
@@ -35,7 +36,7 @@ Os dados ficam em `data/` e as saídas em `outputs/`. As duas pastas não vão p
 | Fase | O que faz | Situação |
 |---|---|---|
 | 0 | Escopo e regras: quais fundos entram, quais métricas, como escrever para leigos sem recomendar | feita |
-| 1 | Cadastro: juntar o formato antigo e o novo (fundo, classe e subclasse da RCVM 175) | |
+| 1 | Cadastro: uma linha por classe, com fundo, gestor, taxas, aplicação mínima e prazo de resgate | feita |
 | 2 | Cotas diárias: histórico de cota, patrimônio, aplicações, resgates e cotistas, conferido | |
 | 3 | Métricas: retorno contra o CDI, consistência, risco, comparação com pares, viés de sobrevivência | |
 | 4 | Carteira (CDA): o que tem dentro e o teste do "Ibovespa disfarçado" | |
@@ -58,6 +59,27 @@ cotas (que investem em outro fundo) entram no site, mas o patrimônio deles não
 Cada fundo é comparado com a sua referência (CDI para renda fixa e multimercado, Ibovespa para ações, dólar para
 cambial, sempre também com o CDI) e com os fundos parecidos, pela classificação ANBIMA. O site não dá nota nem
 estrelas: mostra fatos e a posição do fundo no grupo. Todas as decisões, com o motivo, estão em `config/escopo.json`.
+
+## Fase 1: o cadastro
+
+`src/montar_cadastro.py` monta a tabela `classes`: uma linha por classe FIF, com o fundo, o gestor, o administrador,
+as subclasses, as taxas e as condições de aplicação e resgate, e o motivo de cada classe que fica fora do site. Ficam
+no site cerca de 8,1 mil classes (R$ 5,9 trilhões): 5 mil para o público geral e 3 mil para investidores qualificados.
+
+O que apareceu no caminho:
+
+- **Fundos repetidos.** O arquivo de fundos da CVM tem uma linha por gestor, então um fundo com dois gestores aparecia
+  duas vezes. Os gestores agora são juntados numa linha só ("A / B"), e o script confere que nenhuma classe se repete.
+- **Previdência escondida.** Muitos fundos de previdência não têm classificação ANBIMA de previdência: são os FIEs das
+  seguradoras (por trás dos planos PGBL e VGBL) e os fundos "previdenciários" dos regimes próprios de servidores. A
+  regra também olha o nome do fundo e o gestor, e tirou do site mais de R$ 100 bilhões que não são vendidos ao
+  investidor comum.
+- **Taxas.** A lâmina cobre menos de 20% das classes; o extrato de informações da CVM cobre cerca de 90% e é a fonte
+  das taxas, da aplicação mínima e do prazo de resgate. Em uma de cada seis classes a taxa de administração vem zerada,
+  porque desde a RCVM 175 ela pode estar dividida entre administração, gestão e distribuição: o site mostra "não
+  informada separadamente", nunca 0%. O retorno não depende disso, porque a cota já é líquida de todas as taxas.
+- **Histórico.** Os fundos adaptados à RCVM 175 saíram do cadastro antigo, e a data de início da classe é a do regime
+  novo. A ligação com o passado de cada fundo vai ser feita na Fase 2, pela série de cotas do informe diário.
 
 ## Por que a unidade é a classe de cotas
 

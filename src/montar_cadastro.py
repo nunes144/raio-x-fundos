@@ -5,8 +5,9 @@
    O arquivo de fundos da CVM tem uma linha por gestor (um fundo com 3 gestores aparece 3 vezes): o script junta os
    gestores numa linha só ("A / B") antes de juntar com as classes e, no fim, garante uma linha por CNPJ de classe.
 2. Previdência (fora nesta versão): classificação ANBIMA "Previdência...", subclasse previdenciária, ou nome da
-   classe ou do fundo com PREV (palavra inteira), PREVID, FIE, FIFE, PGBL ou VGBL, ou gestor que seja seguradora ou
-   previdência. "PREV" só como palavra inteira, para não pegar fundos como o da Odontoprev.
+   classe ou do fundo com PREV (palavra inteira), PREVID, FIE, FIFE, PGBL ou VGBL, ou gestor com SEGURADORA, SEGUROS
+   ou PREVID no nome. "PREV" só como palavra inteira, para não pegar fundos como o da Odontoprev; e "Porto Seguro
+   Investimentos" não conta como seguradora, porque essa gestora também tem fundos comuns.
 3. Taxas e condições: vêm do extrato de informações da CVM (a versão mais recente de cada classe), que cobre cerca
    de 90% das classes do site: taxa de administração, taxa de performance e o índice contra o qual ela é cobrada,
    aplicação mínima e prazos de resgate. Taxa de administração zero vira "não informada separadamente": desde a
@@ -32,7 +33,7 @@ ESCOPO = "config/escopo.json"
 PASTA = "data/cvm/doc"
 URL_EXTRATO = "https://dados.cvm.gov.br/dados/FI/DOC/EXTRATO/DADOS/extrato_fi.csv"
 PREVIDENCIA_NOME = r"\bPREV\b|PREVID|\bFIE\b|\bFIFE\b|\bPGBL\b|\bVGBL\b"
-PREVIDENCIA_GESTOR = r"SEGUR|PREVID"
+PREVIDENCIA_GESTOR = r"SEGURADORA|SEGUROS|PREVID"
 
 
 def baixar_extrato():

@@ -1,32 +1,55 @@
 {
-  "versao": "Fase 0, dezembro de 2026",
+  "versao": "Fase 1, dezembro de 2026",
   "unidade": {
     "decisao": "classe de cotas (RCVM 175); as subclasses aparecem dentro da página da classe",
     "motivo": "cada classe tem carteira, cota e regras próprias; as subclasses só mudam taxa ou público"
   },
   "universo": {
-    "tipo_classe": ["Classes de Cotas de Fundos FIF"],
+    "tipo_classe": [
+      "Classes de Cotas de Fundos FIF"
+    ],
     "situacao": {
-      "no_site": ["Em Funcionamento Normal"],
-      "no_historico": ["Em Liquidação", "Cancelado"],
+      "no_site": [
+        "Em Funcionamento Normal"
+      ],
+      "no_historico": [
+        "Em Liquidação",
+        "Cancelado"
+      ],
       "motivo": "fundos encerrados continuam na base para as comparações não terem viés de sobrevivência"
     },
-    "forma_condominio": ["Aberto"],
-    "exclusivo": ["N"],
+    "forma_condominio": [
+      "Aberto"
+    ],
+    "exclusivo": [
+      "N"
+    ],
     "publico_alvo": {
-      "incluir": ["Público Geral", "Qualificado"],
-      "excluir": ["Profissional"],
+      "incluir": [
+        "Público Geral",
+        "Qualificado"
+      ],
+      "excluir": [
+        "Profissional"
+      ],
       "motivo": "geral e qualificado são os que pessoas físicas compram; profissional exige mais de R$ 10 milhões"
     },
     "classificacao": {
-      "incluir": ["Renda Fixa", "Multimercado", "Ações", "Cambial"],
-      "excluir": ["FMP-FGTS"],
+      "incluir": [
+        "Renda Fixa",
+        "Multimercado",
+        "Ações",
+        "Cambial"
+      ],
+      "excluir": [
+        "FMP-FGTS"
+      ],
       "motivo": "FMP-FGTS é um nicho, em geral fechado para novos investimentos"
     },
     "previdencia": {
       "decisao": "fora na primeira versão",
-      "como_identificar": "Classificacao_Anbima começando por 'Previdência' ou subclasse com Previdenciario/Exclusivo_Previdencia_Complementar",
-      "motivo": "só se compra por um plano PGBL/VGBL de seguradora, não diretamente"
+      "como_identificar": "Classificacao_Anbima começando por 'Previdência'; subclasse com Previdenciario ou Exclusivo_Previdencia_Complementar; nome da classe ou do fundo com PREV (palavra inteira), PREVID, FIE, FIFE, PGBL ou VGBL; ou gestor com SEGURADORA, SEGUROS ou PREVID no nome",
+      "motivo": "só se compra por um plano PGBL/VGBL de seguradora ou é fundo de regime próprio de previdência de servidores, não vendido diretamente ao investidor comum"
     },
     "fundos_de_cotas": {
       "decisao": "entram no site; nas somas da indústria, o patrimônio é contado uma vez só",
@@ -41,15 +64,29 @@
     "motivo": "é a classificação que o mercado usa; com menos de 10 fundos, a posição no grupo não diz muito"
   },
   "referencias": {
-    "Renda Fixa": ["CDI"],
-    "Multimercado": ["CDI"],
-    "Ações": ["Ibovespa", "CDI"],
-    "Cambial": ["Dólar (PTAX)", "CDI"],
+    "Renda Fixa": [
+      "CDI"
+    ],
+    "Multimercado": [
+      "CDI"
+    ],
+    "Ações": [
+      "Ibovespa",
+      "CDI"
+    ],
+    "Cambial": [
+      "Dólar (PTAX)",
+      "CDI"
+    ],
     "fontes": "CDI e PTAX: Banco Central (SGS); Ibovespa: B3",
     "motivo": "cada fundo é comparado com o que ele se propõe a bater, e sempre também com o CDI, o 'sem risco' do brasileiro"
   },
   "metricas": {
-    "janelas_meses": [12, 36, 60],
+    "janelas_meses": [
+      12,
+      36,
+      60
+    ],
     "historico_minimo_para_comparar_meses": 12,
     "lista": [
       "retorno no período, em % e em % do CDI",
@@ -59,7 +96,7 @@
       "posição no grupo de pares (percentil)",
       "captação líquida e número de cotistas",
       "composição da carteira (CDA) e semelhança com o Ibovespa (fundos de ações)",
-      "taxa de administração e de performance (fonte a definir na Fase 1)"
+      "taxa de administração e de performance, aplicação mínima e prazo de resgate (extrato de informações da CVM)"
     ],
     "fundos_pequenos": "classes com menos de R$ 10 milhões ou menos de 12 meses aparecem com aviso e fora das posições no grupo"
   },
@@ -78,7 +115,13 @@
     ]
   },
   "pendencias": [
-    "taxas de administração e performance no formato novo (lâmina, regulamento ou outro conjunto de dados da CVM)",
-    "ligação entre o histórico antigo (cad_fi) e o novo (classe): conferir se o CNPJ da classe é o do fundo antigo"
-  ]
+    "ligação do histórico: juntar a série de cotas de antes e de depois da adaptação à RCVM 175 pelo CNPJ e pela continuidade da cota (Fase 2)",
+    "previdência: entra numa versão posterior, com comparação própria"
+  ],
+  "taxas": {
+    "fonte": "extrato de informações da CVM (extrato_fi.csv), a versão mais recente de cada classe",
+    "cobertura": "cerca de 90% das classes do site; a lâmina cobre menos de 20% e não é usada",
+    "taxa_adm_zero": "mostrada como 'não informada separadamente', nunca 0%: desde a RCVM 175 a cobrança pode estar dividida entre administração, gestão e distribuição",
+    "retorno": "a cota divulgada já é líquida de todas as taxas, então o retorno mostrado não depende delas"
+  }
 }
