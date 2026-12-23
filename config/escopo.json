@@ -1,0 +1,84 @@
+{
+  "versao": "Fase 0, dezembro de 2026",
+  "unidade": {
+    "decisao": "classe de cotas (RCVM 175); as subclasses aparecem dentro da página da classe",
+    "motivo": "cada classe tem carteira, cota e regras próprias; as subclasses só mudam taxa ou público"
+  },
+  "universo": {
+    "tipo_classe": ["Classes de Cotas de Fundos FIF"],
+    "situacao": {
+      "no_site": ["Em Funcionamento Normal"],
+      "no_historico": ["Em Liquidação", "Cancelado"],
+      "motivo": "fundos encerrados continuam na base para as comparações não terem viés de sobrevivência"
+    },
+    "forma_condominio": ["Aberto"],
+    "exclusivo": ["N"],
+    "publico_alvo": {
+      "incluir": ["Público Geral", "Qualificado"],
+      "excluir": ["Profissional"],
+      "motivo": "geral e qualificado são os que pessoas físicas compram; profissional exige mais de R$ 10 milhões"
+    },
+    "classificacao": {
+      "incluir": ["Renda Fixa", "Multimercado", "Ações", "Cambial"],
+      "excluir": ["FMP-FGTS"],
+      "motivo": "FMP-FGTS é um nicho, em geral fechado para novos investimentos"
+    },
+    "previdencia": {
+      "decisao": "fora na primeira versão",
+      "como_identificar": "Classificacao_Anbima começando por 'Previdência' ou subclasse com Previdenciario/Exclusivo_Previdencia_Complementar",
+      "motivo": "só se compra por um plano PGBL/VGBL de seguradora, não diretamente"
+    },
+    "fundos_de_cotas": {
+      "decisao": "entram no site; nas somas da indústria, o patrimônio é contado uma vez só",
+      "como_identificar": "coluna Classe_Cotas",
+      "motivo": "a maioria dos fundos vendidos nos bancos investe em outro fundo; somar os dois conta o dinheiro em dobro"
+    }
+  },
+  "pares": {
+    "grupo": "Classificacao_Anbima",
+    "grupo_reserva": "Classificacao (renda fixa, multimercado, ações, cambial)",
+    "minimo_de_classes_no_grupo": 10,
+    "motivo": "é a classificação que o mercado usa; com menos de 10 fundos, a posição no grupo não diz muito"
+  },
+  "referencias": {
+    "Renda Fixa": ["CDI"],
+    "Multimercado": ["CDI"],
+    "Ações": ["Ibovespa", "CDI"],
+    "Cambial": ["Dólar (PTAX)", "CDI"],
+    "fontes": "CDI e PTAX: Banco Central (SGS); Ibovespa: B3",
+    "motivo": "cada fundo é comparado com o que ele se propõe a bater, e sempre também com o CDI, o 'sem risco' do brasileiro"
+  },
+  "metricas": {
+    "janelas_meses": [12, 36, 60],
+    "historico_minimo_para_comparar_meses": 12,
+    "lista": [
+      "retorno no período, em % e em % do CDI",
+      "consistência: em quantas janelas de 12 meses o fundo superou a sua referência",
+      "volatilidade anualizada",
+      "pior queda (do pico ao fundo)",
+      "posição no grupo de pares (percentil)",
+      "captação líquida e número de cotistas",
+      "composição da carteira (CDA) e semelhança com o Ibovespa (fundos de ações)",
+      "taxa de administração e de performance (fonte a definir na Fase 1)"
+    ],
+    "fundos_pequenos": "classes com menos de R$ 10 milhões ou menos de 12 meses aparecem com aviso e fora das posições no grupo"
+  },
+  "linguagem": {
+    "regras": [
+      "informar, nunca recomendar: nada de 'compre', 'venda', 'vale a pena' ou 'melhor fundo'",
+      "sem nota única nem estrelas: mostrar fatos e a posição do fundo no grupo",
+      "todo número com período, data e fonte",
+      "português simples, explicando cada termo técnico na primeira vez em que aparece",
+      "o código calcula os números; a IA só explica, e o código confere cada número que ela escreve"
+    ],
+    "avisos_obrigatorios": [
+      "Rentabilidade passada não é garantia de rentabilidade futura.",
+      "Análise informativa, não recomendação de investimento.",
+      "Fonte: Portal de Dados Abertos da CVM (licença ODbL) e Banco Central do Brasil."
+    ]
+  },
+  "pendencias": [
+    "taxas de administração e performance no formato novo (lâmina, regulamento ou outro conjunto de dados da CVM)",
+    "ligação entre o histórico antigo (cad_fi) e o novo (classe): conferir se o CNPJ da classe é o do fundo antigo"
+  ]
+}

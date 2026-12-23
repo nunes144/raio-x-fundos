@@ -34,7 +34,7 @@ Os dados ficam em `data/` e as saídas em `outputs/`. As duas pastas não vão p
 
 | Fase | O que faz | Situação |
 |---|---|---|
-| 0 | Escopo e regras: quais fundos entram, quais métricas, como escrever para leigos sem recomendar | em andamento |
+| 0 | Escopo e regras: quais fundos entram, quais métricas, como escrever para leigos sem recomendar | feita |
 | 1 | Cadastro: juntar o formato antigo e o novo (fundo, classe e subclasse da RCVM 175) | |
 | 2 | Cotas diárias: histórico de cota, patrimônio, aplicações, resgates e cotistas, conferido | |
 | 3 | Métricas: retorno contra o CDI, consistência, risco, comparação com pares, viés de sobrevivência | |
@@ -43,6 +43,21 @@ Os dados ficam em `data/` e as saídas em `outputs/`. As duas pastas não vão p
 | 6 | Automação: GitHub Actions atualizando tudo todo dia | |
 | 7 | IA: explicação de cada fundo com os números conferidos; busca nos regulamentos | |
 | 8 | Uso real: medir o uso e avisar sobre mudanças importantes | |
+
+## Fase 0: o escopo
+
+O cadastro da CVM (dezembro de 2026) tem 37.240 classes de cotas; 25.364 são FIF (os fundos "comuns") em
+funcionamento. Entram no site as classes FIF abertas e não exclusivas, para o público geral ou qualificado, de renda
+fixa, multimercado, ações ou cambial: cerca de 8 mil classes. Ficam fora os fundos exclusivos e os para investidor
+profissional (que quase ninguém pode comprar), os de previdência na primeira versão (só se compram por um plano
+PGBL/VGBL) e os FMP-FGTS. Fundos encerrados continuam na base, para as comparações não terem viés de sobrevivência.
+
+O dinheiro é muito concentrado: 104 classes somam metade do patrimônio dos candidatos e 1.643 somam 90%. Os fundos de
+cotas (que investem em outro fundo) entram no site, mas o patrimônio deles não é somado duas vezes.
+
+Cada fundo é comparado com a sua referência (CDI para renda fixa e multimercado, Ibovespa para ações, dólar para
+cambial, sempre também com o CDI) e com os fundos parecidos, pela classificação ANBIMA. O site não dá nota nem
+estrelas: mostra fatos e a posição do fundo no grupo. Todas as decisões, com o motivo, estão em `config/escopo.json`.
 
 ## Por que a unidade é a classe de cotas
 
