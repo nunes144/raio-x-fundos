@@ -42,7 +42,8 @@ function posicao(j) {
     return `<p>Este fundo não entra na comparação com fundos parecidos nesta janela: ${motivo}.</p>`;
   }
   return `<p>Comparado com os <strong>${inteiro(j.tamanho_grupo)} fundos</strong> do grupo
-      <strong>${escapar(j.grupo)}</strong> (com ${NOME_JANELA[j.meses]} de histórico e pelo menos R$ 10 milhões):</p>
+      <strong>${escapar(j.grupo)}</strong> (com ${NOME_JANELA[j.meses]} de histórico e pelo menos R$ 10 milhões;
+      um fundo e os seus espelhos contam como um só):</p>
     <div class="posicao">Rendeu mais que <strong>${j.percentil_retorno}%</strong> deles.
       ${barra(j.percentil_retorno, "rendeu menos", "rendeu mais")}</div>
     <div class="posicao">Oscilou menos que <strong>${j.percentil_volatilidade}%</strong> deles.
@@ -99,6 +100,25 @@ function grafico() {
   return `<h2>Quanto viraram R$ 100 aplicados em ${data(g.datas[0])}</h2>
     <div class="bloco grafico">${svg}<div class="legenda">${legenda}</div>
     <p class="sub">Valores semanais, já descontadas as taxas do fundo, sem imposto de renda.</p></div>`;
+}
+
+function ligados() {
+  const f = fundo;
+  if (f.espelho_de) {
+    const e = f.espelho_de;
+    const nome = e.no_site ? `<a href="fundo.html?cnpj=${e.cnpj}">${escapar(e.nome)}</a>` : escapar(e.nome);
+    return `<h2>Onde o dinheiro está</h2><div class="bloco"><p>Este fundo é um <strong>espelho</strong>: investe
+      ${Math.round(100 * Math.min(e.fracao, 1))}% do patrimônio em ${nome}${e.no_site ? "" : " (que não está no site)"}.
+      Quem cuida da carteira é esse outro fundo; este aqui é outra porta de entrada para a mesma estratégia, em
+      geral com taxa ou aplicação mínima diferente. O retorno mostrado aqui já desconta as taxas dos dois, e nas
+      comparações com fundos parecidos os dois contam como um só.</p></div>`;
+  }
+  if (!f.espelhos.length) return "";
+  const lista = f.espelhos.slice(0, 10).map((e) => `<li><a href="fundo.html?cnpj=${e.cnpj}">${escapar(e.nome)}</a></li>`).join("");
+  const resto = f.espelhos.length > 10 ? `<p class="sub">E mais ${f.espelhos.length - 10}.</p>` : "";
+  return `<h2>Fundos espelho deste</h2><div class="bloco"><p>${inteiro(f.espelhos.length)}
+    ${f.espelhos.length === 1 ? "fundo investe" : "fundos investem"} quase todo o dinheiro neste. São outras portas
+    de entrada para a mesma estratégia, em geral com taxas ou aplicação mínima diferentes:</p><ul>${lista}</ul>${resto}</div>`;
 }
 
 function custos() {
@@ -181,6 +201,7 @@ async function iniciar() {
       <div class="cartoes" id="cartoes"></div>
       <h2>Entre fundos parecidos</h2><div class="bloco" id="posicao"></div>` : ""}
     ${consistencia()}
+    ${ligados()}
     ${grafico()}
     ${custos()}
     ${tamanho()}`;

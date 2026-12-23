@@ -7,10 +7,14 @@ Para cada classe e para cada janela (12, 36 e 60 meses, terminando no último di
   diferença entre o retorno do fundo e o dela;
 - volatilidade anualizada (o quanto a cota sobe e desce no dia a dia; desvio padrão dos retornos diários x raiz de 252);
 - pior queda (a maior perda de um pico até o fundo do poço dentro da janela);
-- posição no grupo de fundos parecidos (classificação ANBIMA; se o grupo tiver menos de 10 classes, a classificação
-  CVM), em percentil: 100 = melhor do grupo, 0 = pior. Só entram no ranking as classes com a janela completa e pelo
-  menos R$ 10 milhões, como manda config/escopo.json, e só em grupos que, mesmo assim, tenham pelo menos 10 classes;
-  as outras têm os números, mas não a posição.
+- posição no grupo de fundos parecidos (classificação ANBIMA; se o grupo tiver menos de 10 famílias, a
+  classificação CVM), em percentil: 100 = melhor do grupo, 0 = pior; empates contam meio. Só entram no ranking as
+  classes com a janela completa e pelo menos R$ 10 milhões, como manda config/escopo.json, e só em grupos que,
+  mesmo assim, tenham pelo menos 10 famílias; as outras têm os números, mas não a posição.
+  Família: um fundo principal e os seus espelhos (fundos de cotas com 95% ou mais nele, tabela espelhos, feita por
+  baixar_carteiras.py). No ranking, cada família conta uma vez: cada classe é comparada com um representante de cada
+  OUTRA família do grupo (o fundo principal, se estiver no ranking; senão, o maior da família), nunca com os
+  próprios espelhos. Sem a tabela espelhos, cada classe é a sua própria família.
 E, uma vez por classe:
 - consistência: em quantas janelas de 12 meses (uma a cada fim de mês, nos últimos 5 anos) o fundo ganhou da sua
   referência;
@@ -57,6 +61,9 @@ def main():
     tabelas = {t for (t,) in banco.sql("SELECT table_name FROM information_schema.tables").fetchall()}
     if not {"classes", "cotas", "referencias"} <= tabelas:
         raise SystemExit("Rode antes: montar_cotas.py e baixar_referencias.py")
+    if "espelhos" not in tabelas:
+        print("  Aviso: sem a tabela espelhos (rode baixar_carteiras.py); cada classe conta como a sua própria família.")
+        banco.execute("CREATE TEMP TABLE espelhos (cnpj VARCHAR, cnpj_investido VARCHAR)")
 
     etapa("Escolhendo a data de referência e o fim de cada classe")
     data_ref = banco.sql("""
@@ -131,27 +138,47 @@ def main():
                    c.retorno - c.retorno_referencia AS diferenca_referencia,
                    coalesce(c.patrimonio >= {PL_MINIMO}, false) AS elegivel_ranking
             FROM com_referencia AS c JOIN risco AS r USING (cnpj, janela_meses)),
+             familia AS (
+            -- a raiz da família: sobe até 3 níveis de espelho (espelho de espelho de um fundo principal)
+            SELECT k.cnpj, coalesce(e3.cnpj_investido, e2.cnpj_investido, e1.cnpj_investido, k.cnpj) AS familia
+            FROM (SELECT DISTINCT cnpj FROM base) AS k
+            LEFT JOIN espelhos AS e1 ON e1.cnpj = k.cnpj
+            LEFT JOIN espelhos AS e2 ON e2.cnpj = e1.cnpj_investido
+            LEFT JOIN espelhos AS e3 ON e3.cnpj = e2.cnpj_investido),
+             com_familia AS (
+            SELECT b.*, f.familia, round(b.retorno, 6) AS r_ret, round(b.volatilidade, 5) AS r_vol,
+                   round(b.pior_queda, 5) AS r_queda
+            FROM base AS b JOIN familia AS f USING (cnpj)),
              tamanho AS (
-            SELECT janela_meses, anbima, COUNT(*) AS n FROM base WHERE elegivel_ranking GROUP BY 1, 2),
+            SELECT janela_meses, anbima, COUNT(DISTINCT familia) AS n FROM com_familia WHERE elegivel_ranking
+            GROUP BY 1, 2),
              agrupada AS (
             SELECT b.*, CASE WHEN coalesce(t.n, 0) >= {minimo_grupo} THEN b.anbima ELSE b.classificacao END AS grupo
-            FROM base AS b LEFT JOIN tamanho AS t USING (janela_meses, anbima)),
+            FROM com_familia AS b LEFT JOIN tamanho AS t USING (janela_meses, anbima)),
              grupo_ok AS (
             SELECT janela_meses, grupo FROM agrupada WHERE elegivel_ranking GROUP BY 1, 2
-            HAVING COUNT(*) >= {minimo_grupo}),
+            HAVING COUNT(DISTINCT familia) >= {minimo_grupo}),
+             no_ranking AS (
+            SELECT a.* FROM agrupada AS a JOIN grupo_ok USING (janela_meses, grupo) WHERE a.elegivel_ranking),
+             representantes AS (
+            SELECT * FROM no_ranking
+            QUALIFY row_number() OVER (PARTITION BY janela_meses, grupo, familia
+                                       ORDER BY (cnpj = familia) DESC, patrimonio DESC NULLS LAST, cnpj) = 1),
              ranking AS (
-            SELECT cnpj, janela_meses, COUNT(*) OVER g AS tamanho_grupo,
-                   round(100 * percent_rank() OVER (PARTITION BY janela_meses, grupo ORDER BY retorno), 0)
+            -- percentil = (representantes de outras famílias que ficaram atrás + metade dos empatados) / total deles
+            SELECT a.cnpj, a.janela_meses, COUNT(*) + 1 AS tamanho_grupo,
+                   round(100 * (SUM((r.r_ret < a.r_ret)::INT) + 0.5 * SUM((r.r_ret = a.r_ret)::INT)) / COUNT(*), 0)
                        AS percentil_retorno,
-                   round(100 * percent_rank() OVER (PARTITION BY janela_meses, grupo ORDER BY volatilidade DESC), 0)
+                   round(100 * (SUM((r.r_vol > a.r_vol)::INT) + 0.5 * SUM((r.r_vol = a.r_vol)::INT)) / COUNT(*), 0)
                        AS percentil_volatilidade,
-                   round(100 * percent_rank() OVER (PARTITION BY janela_meses, grupo ORDER BY pior_queda), 0)
-                       AS percentil_pior_queda
-            FROM agrupada JOIN grupo_ok USING (janela_meses, grupo) WHERE elegivel_ranking
-            WINDOW g AS (PARTITION BY janela_meses, grupo))
+                   round(100 * (SUM((r.r_queda < a.r_queda)::INT) + 0.5 * SUM((r.r_queda = a.r_queda)::INT))
+                         / COUNT(*), 0) AS percentil_pior_queda
+            FROM no_ranking AS a JOIN representantes AS r
+                 ON r.janela_meses = a.janela_meses AND r.grupo = a.grupo AND r.familia <> a.familia
+            GROUP BY a.cnpj, a.janela_meses)
         SELECT a.cnpj, a.janela_meses, a.inicio, a.fim, a.classificacao, a.grupo, a.referencia,
                a.retorno, a.retorno_anual, a.cdi, a.pct_cdi, a.retorno_referencia, a.diferenca_referencia,
-               a.volatilidade, a.pior_queda, a.elegivel_ranking, r.tamanho_grupo,
+               a.volatilidade, a.pior_queda, a.elegivel_ranking, a.familia, r.tamanho_grupo,
                r.percentil_retorno, r.percentil_volatilidade, r.percentil_pior_queda
         FROM agrupada AS a LEFT JOIN ranking AS r USING (cnpj, janela_meses)
         ORDER BY a.cnpj, a.janela_meses""")
@@ -240,10 +267,19 @@ def main():
                round(100 * m.pior_queda, 1) AS pior_queda_12m_pct, round(100 * m.volatilidade, 1) AS vol_pct
         FROM metricas AS m JOIN classes AS k ON k.cnpj_classe = m.cnpj
         WHERE m.janela_meses = 12 AND m.cnpj IN ('11403884000141', '12055107000116', '15154220000147')""")
-    mostrar(banco, "8. Conferência: percentis entre 0 e 100, e cada grupo com pelo menos 10 classes", """
+    mostrar(banco, "8. Conferência: percentis entre 0 e 100, e cada grupo com pelo menos 10 famílias", """
         SELECT janela_meses, min(percentil_retorno) AS menor, max(percentil_retorno) AS maior,
                min(tamanho_grupo) AS menor_grupo, COUNT(DISTINCT grupo) AS grupos
         FROM metricas WHERE percentil_retorno IS NOT NULL GROUP BY 1 ORDER BY 1""")
+    mostrar(banco, "9. Famílias no ranking de 12 meses: classes, famílias e as maiores famílias", """
+        SELECT COUNT(*) AS classes_no_ranking, COUNT(DISTINCT familia) AS familias,
+               (SELECT max(n) FROM (SELECT COUNT(*) AS n FROM metricas WHERE janela_meses = 12
+                                    AND percentil_retorno IS NOT NULL GROUP BY familia)) AS maior_familia
+        FROM metricas WHERE janela_meses = 12 AND percentil_retorno IS NOT NULL""")
+    mostrar(banco, "10. Conferência: o FIC do BB Automático e o fundo principal agora contam como uma família", """
+        SELECT left(k.nome_classe, 45) AS classe, m.familia, m.tamanho_grupo, m.percentil_retorno
+        FROM metricas AS m JOIN classes AS k ON k.cnpj_classe = m.cnpj
+        WHERE m.janela_meses = 12 AND k.nome_classe ILIKE '%CURTO PRAZO AUTOM%' ORDER BY k.patrimonio DESC LIMIT 4""")
     n = banco.sql("SELECT COUNT(*), COUNT(DISTINCT cnpj) FROM metricas").fetchall()[0]
     print(f"\nTabelas metricas ({n[0]} linhas, {n[1]} classes) e metricas_classe salvas em {BANCO}.")
     print(f"Pronto em {(time.time() - COMECO) / 60:.1f} min.")
