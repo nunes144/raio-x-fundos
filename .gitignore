@@ -3,3 +3,4 @@ data/
 __pycache__/
 outputs/
 saida_*.txt
+site/dados/
