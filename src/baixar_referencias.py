@@ -1,14 +1,14 @@
 """Fase 3, parte 1: baixa as referências com que cada fundo é comparado: CDI, dólar (PTAX) e Ibovespa.
 
 Fontes oficiais, nesta ordem:
-- CDI: Banco Central (SGS), série 12, a taxa de cada dia útil em % ao dia. Se a série 12 falhar, a série 4389 (o
-  mesmo CDI, em % ao ano, base 252 dias úteis), convertida para % ao dia.
+- CDI: Banco Central (SGS), série 12, a taxa de cada dia útil em % ao dia. Nos meses em que a série 12 falhar, a
+  série 4389 (o mesmo CDI, em % ao ano, base 252 dias úteis), convertida para % ao dia.
 - Dólar: Banco Central (SGS), série 1, a PTAX de venda de cada dia útil, em reais.
 - Ibovespa: Banco Central (SGS), série 7; se ela não vier, as estatísticas históricas do índice publicadas pela B3,
   ano a ano. Se nenhuma das duas vier, o script avisa e segue sem o Ibovespa.
-O SGS só entrega até 10 anos de uma série diária por consulta; o script pede um ano por vez e, se um ano falhar,
-segue com os outros e avisa. A API do Banco Central às vezes responde "304 Not Modified" sem motivo; o script pede
-de novo dizendo para não usar cópia guardada no caminho.
+O SGS só entrega até 10 anos de uma série diária por consulta; o script pede um ano por vez. A API do Banco Central
+às vezes responde "304 Not Modified" sem motivo; o script pede de novo dizendo para não usar cópia guardada e, se o
+ano continuar falhando, pede aquele ano mês a mês.
 
 Monta a tabela referencias em data/fundos.duckdb, com uma linha por dia útil: a taxa do CDI do dia, o índice do CDI
 acumulado (vale 1 no primeiro dia; o CDI rendido entre duas datas é a divisão dos dois índices), o dólar e o
@@ -16,7 +16,9 @@ Ibovespa. Convenção do índice: a taxa do dia d rende do dia d para o dia úti
 acumula as taxas dos dias ANTERIORES a d, do mesmo jeito que a cota de um fundo no dia d.
 
 No fim, confere contra fatos conhecidos: o CDI de 12 meses tem que ficar perto do rendimento dos grandes fundos DI
-da Fase 2 (14,1% a 14,3%), e em 26/10/2026 o Ibovespa caiu 13,88% e o dólar subiu 8,21%.
+da Fase 2 (14,1% a 14,3%), o CDI de cada ano tem que bater com o oficial, e em 26/10/2026 o Ibovespa caiu 13,88%.
+(Nesse dia o dólar comercial subiu 8,21% no fechamento; a PTAX é a média de quatro consultas ao longo do dia e
+comparada com a PTAX do dia útil anterior, então a variação dela pode ser diferente.)
 
 Uso (de dentro da pasta raio-x-fundos, depois da Fase 2):
     python -u src/baixar_referencias.py | Tee-Object saida_fase3a.txt
@@ -71,25 +73,44 @@ def numero(texto):
     return float(texto)
 
 
+def consultar(codigo, inicio, fim):
+    """Lista de (data, valor) de uma série do SGS entre duas datas; RuntimeError se a API não responder."""
+    url = URL_SGS.format(codigo=codigo, inicio=inicio.strftime("%d/%m/%Y"), fim=fim.strftime("%d/%m/%Y"))
+    dados = pedir(url) or []
+    return [(datetime.datetime.strptime(item["data"], "%d/%m/%Y").date().isoformat(), numero(item["valor"]))
+            for item in (dados if isinstance(dados, list) else [])]
+
+
+def meses_do_ano(ano, hoje):
+    for mes in range(1, 13):
+        inicio = datetime.date(ano, mes, 1)
+        if inicio > hoje:
+            break
+        proximo = datetime.date(ano + (mes == 12), mes % 12 + 1, 1)
+        yield inicio, min(proximo - datetime.timedelta(days=1), hoje)
+
+
 def sgs(nome, codigo):
-    """Lista de (data, valor) de uma série do SGS, um ano por vez."""
+    """(pontos, períodos que falharam) de uma série do SGS. Pede um ano por vez; se um ano falhar, pede aquele ano
+    mês a mês (endereços diferentes costumam escapar do "304 Not Modified")."""
     hoje = datetime.date.today()
-    pontos, falhas = [], []
+    pontos, falhas, motivo = [], [], None
     for ano in range(PRIMEIRO_ANO, hoje.year + 1):
-        fim = hoje if ano == hoje.year else datetime.date(ano, 12, 31)
-        url = URL_SGS.format(codigo=codigo, inicio=f"01/01/{ano}", fim=fim.strftime("%d/%m/%Y"))
         try:
-            dados = pedir(url) or []
-        except RuntimeError as erro:
-            falhas.append(str(ano))
-            motivo = erro
+            pontos += consultar(codigo, datetime.date(ano, 1, 1), min(datetime.date(ano, 12, 31), hoje))
             continue
-        for item in dados if isinstance(dados, list) else []:
-            data = datetime.datetime.strptime(item["data"], "%d/%m/%Y").date()
-            pontos.append((data.isoformat(), numero(item["valor"])))
+        except RuntimeError as erro:
+            motivo = erro
+        print(f"  {nome} (série {codigo}): o ano {ano} falhou ({motivo}); pedindo mês a mês", flush=True)
+        for inicio, fim in meses_do_ano(ano, hoje):
+            try:
+                pontos += consultar(codigo, inicio, fim)
+            except RuntimeError as erro:
+                falhas.append((inicio, fim))
+                motivo = erro
     if falhas:
-        print(f"  {nome} (série {codigo}): falharam os anos {', '.join(falhas)} ({motivo})")
-    return pontos
+        print(f"  {nome} (série {codigo}): ainda faltam {len(falhas)} meses ({motivo})")
+    return sorted(set(pontos)), falhas
 
 
 def ibovespa_b3():
@@ -136,15 +157,22 @@ def guardar(nome, pontos, fonte):
 
 def baixar_todas():
     print("Baixando as referências:", flush=True)
-    cdi = sgs("cdi", 12)
+    cdi, falhas = sgs("cdi", 12)
     fonte_cdi = "Banco Central, SGS 12"
-    if not cdi:
-        print("  cdi: a série 12 não veio; tentando a série 4389 (CDI ao ano, base 252)")
-        cdi = [(d, 100 * ((1 + v / 100) ** (1 / 252) - 1)) for d, v in sgs("cdi", 4389)]
-        fonte_cdi = "Banco Central, SGS 4389 convertida para % ao dia"
+    if falhas:
+        print("  cdi: completando os meses que faltam com a série 4389 (o mesmo CDI ao ano, base 252)")
+        reserva = []
+        for inicio, fim in falhas:
+            try:
+                reserva += [(d, 100 * ((1 + v / 100) ** (1 / 252) - 1)) for d, v in consultar(4389, inicio, fim)]
+            except RuntimeError as erro:
+                print(f"  cdi (série 4389): {inicio:%m/%Y} também falhou ({erro})")
+        if reserva:
+            cdi = sorted(set(cdi) | set(reserva))
+            fonte_cdi += f" (+ SGS 4389 em {len(reserva)} dias)"
     series = {"cdi": guardar("cdi", cdi, fonte_cdi),
-              "dolar": guardar("dolar", sgs("dolar", 1), "Banco Central, SGS 1 (PTAX venda)")}
-    ibov, fonte_ibov = sgs("ibovespa", 7), "Banco Central, SGS 7"
+              "dolar": guardar("dolar", sgs("dolar", 1)[0], "Banco Central, SGS 1 (PTAX venda)")}
+    ibov, fonte_ibov = sgs("ibovespa", 7)[0], "Banco Central, SGS 7"
     if not ibov:
         print("  ibovespa: a série 7 do SGS não veio; tentando as estatísticas históricas da B3")
         ibov, fonte_ibov = ibovespa_b3(), "B3, estatísticas históricas do índice"
@@ -176,6 +204,11 @@ def main():
                s.dolar, s.ibovespa
         FROM dias AS d JOIN s USING (data) ORDER BY d.data""")
 
+    mostrar(banco, "0. Meses de 2026 em diante sem nenhum dia de CDI (tem que dar nada)", """
+        WITH m AS (SELECT DISTINCT date_trunc('month', data) AS mes FROM referencias WHERE data >= DATE '2026-01-01')
+        SELECT strftime(m.mes, '%m/%Y') AS mes FROM m
+        WHERE NOT EXISTS (SELECT 1 FROM referencias AS r WHERE date_trunc('month', r.data) = m.mes
+                          AND r.cdi_dia IS NOT NULL)""")
     mostrar(banco, "1. As séries baixadas", """
         SELECT 'CDI' AS serie, COUNT(cdi_dia) AS dias, min(CASE WHEN cdi_dia IS NOT NULL THEN data END) AS primeiro,
                max(CASE WHEN cdi_dia IS NOT NULL THEN data END) AS ultimo FROM referencias
@@ -191,7 +224,7 @@ def main():
         SELECT round(100 * (max(CASE WHEN data = DATE '2026-12-21' THEN cdi_indice END)
                             / max(CASE WHEN data = DATE '2025-12-19' THEN cdi_indice END) - 1), 2) AS cdi_pct
         FROM referencias""")
-    mostrar(banco, "4. Conferência: 26/10/2026 (fatos: Ibovespa -13,88% e dólar +8,21%)", """
+    mostrar(banco, "4. Conferência: 26/10/2026 (fato: Ibovespa -13,88%; o dólar comercial subiu 8,21%, a PTAX pode diferir)", """
         WITH v AS (SELECT data, ibovespa / lag(ibovespa) OVER (ORDER BY data) - 1 AS ibov,
                           dolar / lag(dolar) OVER (ORDER BY data) - 1 AS dol
                    FROM referencias WHERE ibovespa IS NOT NULL OR dolar IS NOT NULL)
