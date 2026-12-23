@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>raio-x-fundos: o raio-X do seu fundo de investimento</title>
+  <meta name="description" content="Quanto o seu fundo rendeu de verdade contra o CDI, quanto arrisca e como se compara com fundos parecidos. Dados oficiais da CVM.">
+  <link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+  <header class="topo">
+    <div class="dentro">
+      <a class="marca" href="index.html">raio-x<span>-fundos</span></a>
+      <span class="lema">o raio-X do seu fundo de investimento, com dados oficiais</span>
+    </div>
+  </header>
+  <main class="dentro">
+    <h1>Como o seu fundo está se saindo?</h1>
+    <p class="sub">Busque pelo nome do fundo, pelo CNPJ ou pela gestora. Para cada fundo, você vê quanto ele rendeu
+      contra o CDI, quanto oscilou, a pior queda e como ficou entre fundos parecidos.</p>
+    <p class="aviso-geral">Análise informativa, não recomendação de investimento. O site mostra fatos e comparações;
+      não diz para comprar, vender ou manter nenhum fundo.</p>
+    <div class="busca">
+      <input id="texto" type="search" placeholder="Ex.: BB Top, Verde, 00.000.000/0001-00, Itaú..." autocomplete="off" autofocus>
+      <select id="tipo" aria-label="Tipo de fundo">
+        <option value="">Todos os tipos</option>
+        <option>Renda Fixa</option>
+        <option>Multimercado</option>
+        <option>Ações</option>
+        <option>Cambial</option>
+      </select>
+      <select id="publico" aria-label="Público">
+        <option value="">Todos os públicos</option>
+        <option value="Público Geral">Público geral</option>
+        <option value="Qualificado">Investidor qualificado</option>
+      </select>
+    </div>
+    <div id="contagem" class="contagem">Carregando a lista de fundos...</div>
+    <ul id="lista" class="lista"></ul>
+  </main>
+  <footer><div class="dentro" id="rodape"></div></footer>
+  <script src="comum.js"></script>
+  <script src="busca.js"></script>
+</body>
+</html>
