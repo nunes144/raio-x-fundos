@@ -65,7 +65,7 @@ def salvar_utf8(conteudo, destino):
 
 def carregar(banco, tabela, caminho):
     banco.execute(f"""CREATE OR REPLACE TABLE {tabela} AS SELECT * FROM read_csv('{caminho}', sep=';', header=true,
-                      all_varchar=true, quote='"', strict_mode=false, null_padding=true)""")
+                      all_varchar=true, quote='"', escape='"', strict_mode=false, null_padding=true, parallel=false)""")
     n = banco.sql(f"SELECT COUNT(*) FROM {tabela}").fetchall()[0][0]
     colunas = [c for (c,) in banco.sql(f"SELECT column_name FROM (DESCRIBE {tabela})").fetchall()]
     print(f"  {tabela}: {n} linhas; colunas: {', '.join(colunas)}")
