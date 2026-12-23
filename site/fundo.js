@@ -63,6 +63,24 @@ function consistencia() {
     (às vezes, um único ano bom puxa o retorno de 5 anos).</p></div>`;
 }
 
+function parecenca() {
+  const p = fundo.parecenca_ibovespa || [];
+  if (!p.length) return "";
+  const col = (m) => p.find((x) => x.meses === m);
+  const doze = col(12), tres = col(36);
+  const celula = (x, f) => (x ? f(x) : "—");
+  const linhas = [
+    ["Quanto do sobe e desce acompanhou o Ibovespa (R²)", (x) => `${Math.round(100 * x.r2)}%`],
+    ["Beta: quando o Ibovespa sobe 1%, o fundo sobe em média", (x) => `${x.beta.toLocaleString(BR, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}%`],
+    ["Distância do índice (tracking error)", (x) => `${pct(x.distancia_indice, 1, false)} ao ano`],
+  ];
+  return `<h2>Parecido com o Ibovespa?</h2><div class="bloco"><table class="tabela">
+    <tr><td></td><td><strong>12 meses</strong></td><td><strong>3 anos</strong></td></tr>
+    ${linhas.map(([rotulo, f]) => `<tr><td>${rotulo}</td><td>${celula(doze, f)}</td><td>${celula(tres, f)}</td></tr>`).join("")}
+    </table><p class="sub">Calculado semana a semana. R² perto de 100% e distância perto de zero querem dizer que o
+    fundo anda quase igual ao índice, como um fundo de índice; um fundo de gestão ativa costuma se afastar mais.</p></div>`;
+}
+
 function grafico() {
   const g = fundo.grafico;
   if (!g) return "";
@@ -221,6 +239,7 @@ async function iniciar() {
       <div class="cartoes" id="cartoes"></div>
       <h2>Entre fundos parecidos</h2><div class="bloco" id="posicao"></div>` : ""}
     ${consistencia()}
+    ${parecenca()}
     ${ligados()}
     ${grafico()}
     ${custos()}

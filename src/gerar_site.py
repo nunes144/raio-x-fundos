@@ -13,7 +13,9 @@ histórico, informe atrasado, salto de cota suspeito, taxa de administração n�
 espelho (95% ou mais do patrimônio num único outro fundo, pela carteira da CVM; tabela espelhos). A página do fundo
 principal lista os espelhos dele que estão no site. Fundo principal que recebe 90% ou mais do dinheiro de outros fundos
 (tabela cda_cotas) ganha um aviso: quem investe de fato entra por um desses fundos, e a aplicação mínima, as taxas e
-os prazos que valem são os do fundo por onde se entra.
+os prazos que valem são os do fundo por onde se entra. Fundo de ações marcado como parecido com o Ibovespa (tabela
+parecido_indice, de calcular_parecido_indice.py) ganha um aviso só com números: o quanto andou junto com o índice, a
+taxa que cobra e a taxa mediana dos fundos de índice do site.
 
 site/dados/ não vai para o GitHub (fica no .gitignore): ele é gerado de novo a cada atualização. Na Fase 6, o
 GitHub Actions gera e publica tudo sozinho.
@@ -65,8 +67,22 @@ def escrever(caminho, dados):
         json.dump(dados, arquivo, ensure_ascii=False, separators=(",", ":"))
 
 
-def avisos_da_classe(c, tem_12m, espelho_de, de_fundos):
+def numero(valor, casas=1):
+    """Número em português, sem zeros sobrando no fim: 2.0 -> "2", 1.75 -> "1,75", 3.14 -> "3,1" (casas=1)."""
+    texto = f"{valor:.{casas}f}"
+    return (texto.rstrip("0").rstrip(".") if "." in texto else texto).replace(".", ",")
+
+
+def avisos_da_classe(c, tem_12m, espelho_de, de_fundos, parecido, taxa_indexados):
     avisos = []
+    if parecido:
+        texto = (f"Nos últimos 12 meses, semana a semana, este fundo andou muito parecido com o Ibovespa: "
+                 f"{round(100 * parecido['r2'])}% do sobe e desce dele acompanhou o índice, e a distância para o "
+                 f"índice foi de {numero(100 * parecido['distancia_indice'])}% ao ano. A taxa de administração é de "
+                 f"{numero(c['taxa_adm'], 2)}% ao ano")
+        if taxa_indexados is not None:
+            texto += f"; os fundos de índice do Ibovespa no site cobram, na mediana, {numero(taxa_indexados, 2)}%"
+        avisos.append(texto + ".")
     if de_fundos:
         mes = MESES[int(de_fundos["data"][5:7]) - 1] + " de " + de_fundos["data"][:4]
         quanto = ("Praticamente todo o dinheiro" if de_fundos["fracao"] >= 0.98
@@ -154,6 +170,21 @@ def main():
             vindo_de_fundos[v["cnpj"]] = v
     principais = 0
 
+    # Parecença com o Ibovespa (fundos de ações), de calcular_parecido_indice.py
+    parecenca, taxa_indexados = {}, None
+    if "parecido_indice" in tabelas:
+        for p in linhas(banco, """
+                SELECT cnpj, janela_meses AS meses, semanas, r2, beta, distancia_indice, parecido
+                FROM parecido_indice WHERE semanas >= 40 ORDER BY cnpj, janela_meses"""):
+            parecenca.setdefault(p.pop("cnpj"), []).append(p)
+        taxa_indexados, quantos = banco.sql("""
+            SELECT median(p.taxa_adm), COUNT(*) FROM parecido_indice AS p JOIN classes AS k ON k.cnpj_classe = p.cnpj
+            WHERE p.janela_meses = 12 AND p.fundo_de_indice AND p.taxa_adm > 0 AND k.no_site
+              AND p.distancia_indice <= 0.02""").fetchall()[0]   # só os que copiam o Ibovespa (não outro índice)
+        taxa_indexados = float(taxa_indexados) if quantos >= 3 else None
+    else:
+        print("  Aviso: sem a tabela parecido_indice (rode calcular_parecido_indice.py); as páginas saem sem ela.")
+
     print("Montando as séries semanais (base 100)...", flush=True)
     banco.execute(f"""
         CREATE TEMP TABLE semanal AS
@@ -212,9 +243,12 @@ def main():
             if fracao >= FRACAO_PRINCIPAL and not muita_gente:
                 de_fundos = {"fracao": fracao, "fundos": v["fundos"], "data": v["data"]}
                 principais += 1
+        parece = parecenca.get(c["cnpj"], [])
+        parecido = next((p for p in parece if p["meses"] == 12 and p["parecido"]), None)
         pagina = {**c, "janelas": janelas, "grafico": grafico, "espelho_de": ligado,
                   "espelhos": espelhos_deste.get(c["cnpj"], []), "principal": de_fundos is not None,
-                  "avisos": avisos_da_classe(c, doze is not None, ligado, de_fundos)}
+                  "parecenca_ibovespa": parece,
+                  "avisos": avisos_da_classe(c, doze is not None, ligado, de_fundos, parecido, taxa_indexados)}
         escrever(os.path.join(DESTINO, "fundos", f"{c['cnpj']}.json"), pagina)
         indice.append({"c": c["cnpj"], "n": c["nome"], "g": c["gestor"], "t": c["classificacao"],
                        "a": c["anbima"], "q": c["publico"], "p": c["patrimonio"],
@@ -225,6 +259,9 @@ def main():
     tamanho = sum(os.path.getsize(os.path.join(raiz, f)) for raiz, _, fs in os.walk(DESTINO) for f in fs)
     com_grafico = sum(1 for c in classes if len(series.get(c["cnpj"], [])) >= 4)
     print(f"\nEspelhos no site: {len(espelho_de)}; fundos principais com espelhos: {len(espelhos_deste)}.")
+    marcados = sum(1 for lista in parecenca.values() for p in lista if p["meses"] == 12 and p["parecido"])
+    print(f"Fundos de ações com aviso de parecido com o Ibovespa: {marcados}; taxa mediana dos fundos de índice: "
+          f"{taxa_indexados if taxa_indexados is not None else 'menos de 3 fundos de índice, não mostrada'}.")
     print(f"Fundos que recebem {round(100 * FRACAO_PRINCIPAL)}% ou mais do dinheiro de outros fundos (com aviso): "
           f"{principais}.")
     print(f"Pronto em {(time.time() - COMECO) / 60:.1f} min: {len(classes)} fundos ({com_grafico} com gráfico), "
