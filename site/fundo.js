@@ -114,11 +114,29 @@ function ligados() {
       comparações com fundos parecidos os dois contam como um só.</p></div>`;
   }
   if (!f.espelhos.length) return "";
-  const lista = f.espelhos.slice(0, 10).map((e) => `<li><a href="fundo.html?cnpj=${e.cnpj}">${escapar(e.nome)}</a></li>`).join("");
-  const resto = f.espelhos.length > 10 ? `<p class="sub">E mais ${f.espelhos.length - 10}.</p>` : "";
+  // Mostra os 10 maiores; os outros ficam escondidos atrás de um botão que abre e fecha a lista.
+  const item = (e) => `<li><a href="fundo.html?cnpj=${e.cnpj}">${escapar(e.nome)}</a></li>`;
+  const primeiros = f.espelhos.slice(0, 10).map(item).join("");
+  const outros = f.espelhos.slice(10);
+  const resto = outros.length ? `<ul id="mais-espelhos" hidden>${outros.map(item).join("")}</ul>
+    <button type="button" id="ver-espelhos" data-quantos="${outros.length}" aria-expanded="false" aria-controls="mais-espelhos"
+      style="background:none;border:0;padding:0;font:inherit;color:var(--destaque);text-decoration:underline;cursor:pointer">
+      Ver os outros ${inteiro(outros.length)}</button>` : "";
   return `<h2>Fundos espelho deste</h2><div class="bloco"><p>${inteiro(f.espelhos.length)}
     ${f.espelhos.length === 1 ? "fundo investe" : "fundos investem"} quase todo o dinheiro neste. São outras portas
-    de entrada para a mesma estratégia, em geral com taxas ou aplicação mínima diferentes:</p><ul>${lista}</ul>${resto}</div>`;
+    de entrada para a mesma estratégia, em geral com taxas ou aplicação mínima diferentes:</p><ul>${primeiros}</ul>${resto}</div>`;
+}
+
+function abrirFecharEspelhos() {
+  const botao = document.getElementById("ver-espelhos");
+  if (!botao) return;
+  botao.addEventListener("click", () => {
+    const lista = document.getElementById("mais-espelhos");
+    const abrir = lista.hidden;
+    lista.hidden = !abrir;
+    botao.setAttribute("aria-expanded", String(abrir));
+    botao.textContent = abrir ? "Mostrar menos" : `Ver os outros ${inteiro(Number(botao.dataset.quantos))}`;
+  });
 }
 
 function custos() {
@@ -209,6 +227,7 @@ async function iniciar() {
     ${tamanho()}`;
   document.querySelectorAll(".janelas button:not([disabled])").forEach((b) =>
     b.addEventListener("click", () => trocarJanela(Number(b.dataset.meses))));
+  abrirFecharEspelhos();
   if (f.janelas.length) trocarJanela(f.janelas[0].meses);
 }
 
