@@ -11,7 +11,9 @@ banco de dados no ar; por isso pode ficar de graça no GitHub Pages. Este script
 Os avisos de cada classe saem dos dados, sem opinião: patrimônio abaixo de R$ 10 milhões, menos de 12 meses de
 histórico, informe atrasado, salto de cota suspeito, taxa de administração não informada separadamente, e fundo
 espelho (95% ou mais do patrimônio num único outro fundo, pela carteira da CVM; tabela espelhos). A página do fundo
-principal lista os espelhos dele que estão no site.
+principal lista os espelhos dele que estão no site. Fundo principal que recebe 90% ou mais do dinheiro de outros fundos
+(tabela cda_cotas) ganha um aviso: quem investe de fato entra por um desses fundos, e a aplicação mínima, as taxas e
+os prazos que valem são os do fundo por onde se entra.
 
 site/dados/ não vai para o GitHub (fica no .gitignore): ele é gerado de novo a cada atualização. Na Fase 6, o
 GitHub Actions gera e publica tudo sozinho.
@@ -33,6 +35,9 @@ BANCO = "data/fundos.duckdb"
 DESTINO = "site/dados"
 TEMPORARIOS = "data/tmp_duckdb"
 PL_MINIMO = 10e6
+FRACAO_PRINCIPAL = 0.9   # a partir de quanto do patrimônio vindo de outros fundos o fundo é tratado como principal
+MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro",
+         "novembro", "dezembro"]
 COMECO = time.time()
 
 
@@ -60,8 +65,16 @@ def escrever(caminho, dados):
         json.dump(dados, arquivo, ensure_ascii=False, separators=(",", ":"))
 
 
-def avisos_da_classe(c, tem_12m, espelho_de):
+def avisos_da_classe(c, tem_12m, espelho_de, de_fundos):
     avisos = []
+    if de_fundos:
+        mes = MESES[int(de_fundos["data"][5:7]) - 1] + " de " + de_fundos["data"][:4]
+        quanto = ("Praticamente todo o dinheiro" if de_fundos["fracao"] >= 0.98
+                  else f"Cerca de {round(100 * de_fundos['fracao'])}% do dinheiro")
+        avisos.append(f"{quanto} deste fundo vem de outros fundos "
+                      f"({de_fundos['fundos']} fundos são cotistas dele, pela carteira de {mes} na CVM). Na prática, "
+                      "quem investe entra por um desses fundos: a aplicação mínima, as taxas e os prazos que valem "
+                      "são os do fundo por onde se entra, e não os desta página.")
     if c["patrimonio"] is not None and c["patrimonio"] < PL_MINIMO:
         avisos.append("Patrimônio abaixo de R$ 10 milhões: números de fundos pequenos mudam muito com poucas "
                       "aplicações e resgates, e por isso ele não entra nas comparações com o grupo.")
@@ -116,6 +129,7 @@ def main():
                    percentil_retorno, percentil_volatilidade, percentil_pior_queda
             FROM metricas ORDER BY cnpj, janela_meses"""):
         metricas.setdefault(m.pop("cnpj"), []).append(m)
+
     espelho_de, espelhos_deste = {}, {}
     if "espelhos" in tabelas:
         for e in linhas(banco, """
@@ -130,6 +144,15 @@ def main():
             espelhos_deste.setdefault(e["principal"], []).append({"cnpj": e["cnpj"], "nome": e["nome_espelho"]})
     else:
         print("  Aviso: sem a tabela espelhos (rode baixar_carteiras.py); as páginas saem sem os fundos ligados.")
+
+    # Quanto do patrimônio de cada fundo vem de outros fundos (pela carteira mais recente da CVM)
+    vindo_de_fundos = {}
+    if "cda_cotas" in tabelas:
+        for v in linhas(banco, """
+                SELECT cnpj_investido AS cnpj, COUNT(DISTINCT cnpj) AS fundos, sum(valor) AS valor, max(data) AS data
+                FROM cda_cotas WHERE valor > 0 GROUP BY 1"""):
+            vindo_de_fundos[v["cnpj"]] = v
+    principais = 0
 
     print("Montando as séries semanais (base 100)...", flush=True)
     banco.execute(f"""
@@ -180,18 +203,30 @@ def main():
                        "referencia": ([round(100 * p[chave_ref] / base[chave_ref], 3) if p[chave_ref] else None
                                        for p in pontos] if chave_ref and base[chave_ref] else None)}
         ligado = espelho_de.get(c["cnpj"])
+        de_fundos = None
+        v = vindo_de_fundos.get(c["cnpj"])
+        if v and v["valor"] and c["patrimonio"] and v["data"]:
+            fracao = min(v["valor"] / c["patrimonio"], 1.0)
+            # muitos cotistas a mais que os fundos indicam que tem gente investindo direto: não é só principal
+            muita_gente = c["cotistas"] is not None and c["cotistas"] > 3 * v["fundos"] + 20
+            if fracao >= FRACAO_PRINCIPAL and not muita_gente:
+                de_fundos = {"fracao": fracao, "fundos": v["fundos"], "data": v["data"]}
+                principais += 1
         pagina = {**c, "janelas": janelas, "grafico": grafico, "espelho_de": ligado,
-                  "espelhos": espelhos_deste.get(c["cnpj"], []),
-                  "avisos": avisos_da_classe(c, doze is not None, ligado)}
+                  "espelhos": espelhos_deste.get(c["cnpj"], []), "principal": de_fundos is not None,
+                  "avisos": avisos_da_classe(c, doze is not None, ligado, de_fundos)}
         escrever(os.path.join(DESTINO, "fundos", f"{c['cnpj']}.json"), pagina)
         indice.append({"c": c["cnpj"], "n": c["nome"], "g": c["gestor"], "t": c["classificacao"],
                        "a": c["anbima"], "q": c["publico"], "p": c["patrimonio"],
-                       "r": doze["retorno"] if doze else None, "e": 1 if ligado else 0})
+                       "r": doze["retorno"] if doze else None, "e": 1 if ligado else 0,
+                       "m": 1 if de_fundos else 0})
     escrever(os.path.join(DESTINO, "indice.json"), indice)
 
     tamanho = sum(os.path.getsize(os.path.join(raiz, f)) for raiz, _, fs in os.walk(DESTINO) for f in fs)
     com_grafico = sum(1 for c in classes if len(series.get(c["cnpj"], [])) >= 4)
     print(f"\nEspelhos no site: {len(espelho_de)}; fundos principais com espelhos: {len(espelhos_deste)}.")
+    print(f"Fundos que recebem {round(100 * FRACAO_PRINCIPAL)}% ou mais do dinheiro de outros fundos (com aviso): "
+          f"{principais}.")
     print(f"Pronto em {(time.time() - COMECO) / 60:.1f} min: {len(classes)} fundos ({com_grafico} com gráfico), "
           f"{tamanho / 1e6:.1f} MB em {DESTINO}. Data de referência: {data_ref}.")
     print("Para ver: python -m http.server 8000 --directory site   e abra http://localhost:8000")

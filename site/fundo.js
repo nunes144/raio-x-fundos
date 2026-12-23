@@ -139,8 +139,10 @@ function custos() {
     ["Aplicação mínima", f.aplicacao_minima === null ? "não informada" : reais(f.aplicacao_minima)],
     ["Resgate", dias],
   ];
+  const nota = f.principal ? `<p class="sub">Estas são as condições deste fundo para os fundos que investem nele.
+    Para quem investe, valem as do fundo por onde entrar${f.espelhos.length ? " (veja os espelhos acima)" : ""}.</p>` : "";
   return `<h2>Custos e regras</h2><div class="bloco"><table class="tabela">${linhas.map(([a, b]) =>
-    `<tr><td>${a}</td><td>${b}</td></tr>`).join("")}</table></div>`;
+    `<tr><td>${a}</td><td>${b}</td></tr>`).join("")}</table>${nota}</div>`;
 }
 
 function tamanho() {

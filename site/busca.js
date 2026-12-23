@@ -24,7 +24,7 @@ function mostrar() {
     <li><a href="fundo.html?cnpj=${f.c}">
       <span class="nome">${escapar(f.n)}</span>
       <span class="numero ${sinalClasse(f.r)}">${f.r === null ? "—" : pct(f.r)} <span class="detalhe">em 12 meses</span></span>
-      <span class="detalhe">${escapar(f.a || f.t)} · ${escapar(f.g || "gestora não informada")}${f.e ? " · espelho de outro fundo" : ""}</span>
+      <span class="detalhe">${escapar(f.a || f.t)} · ${escapar(f.g || "gestora não informada")}${f.e ? " · espelho de outro fundo" : ""}${f.m ? " · recebe o dinheiro de outros fundos" : ""}</span>
       <span class="numero detalhe">${reais(f.p)}</span>
     </a></li>`).join("");
 }

@@ -24,10 +24,10 @@ jobs:
     timeout-minutes: 90
     steps:
       - name: Pegar o código do repositório
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Instalar o Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v6
         with:
           python-version: "3.12"
           cache: pip
@@ -36,7 +36,7 @@ jobs:
         run: pip install -r requirements.txt
 
       - name: Recuperar os dados baixados nos dias anteriores
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v5
         with:
           path: |
             data/cvm/informe
@@ -71,7 +71,7 @@ jobs:
 
       - name: Guardar os dados baixados para amanhã
         if: always()
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v5
         with:
           path: |
             data/cvm/informe
@@ -83,10 +83,10 @@ jobs:
         run: python -u src/conferir_site.py
 
       - name: Preparar o GitHub Pages
-        uses: actions/configure-pages@v5
+        uses: actions/configure-pages@v6
 
       - name: Empacotar o site
-        uses: actions/upload-pages-artifact@v3
+        uses: actions/upload-pages-artifact@v5
         with:
           path: site
 
@@ -99,4 +99,4 @@ jobs:
     steps:
       - name: Publicar no GitHub Pages
         id: publicacao
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
