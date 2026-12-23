@@ -1,0 +1,15 @@
+{
+  "files.watcherExclude": {
+    "**/data/**": true,
+    "**/.venv/**": true,
+    "**/outputs/**": true
+  },
+  "search.exclude": {
+    "**/data/**": true,
+    "**/.venv/**": true,
+    "**/outputs/**": true
+  },
+  "files.exclude": {
+    "**/__pycache__": true
+  }
+}

@@ -3,8 +3,9 @@
 1. Baixa um arquivo por mês (inf_diario_fi_AAAAMM.zip), desde o mês inicial até hoje, e grava cada mês num arquivo
    Parquet em data/cvm/informe/, com colunas padronizadas. Parquet é um formato compacto e rápido de ler: um mês
    de informe tem cerca de 60 MB em CSV e poucos MB em Parquet.
-2. Meses já baixados não são baixados de novo, menos os dois últimos: a CVM atualiza o mês corrente todo dia e
-   ainda corrige o mês anterior.
+2. Meses já baixados não são baixados de novo, menos os dois últimos (a CVM atualiza o mês corrente todo dia e
+   ainda corrige o mês anterior) e os gravados por uma versão antiga deste script, sem a coluna tipo (TP_FUNDO_CLASSE),
+   que separa a linha do fundo da linha da classe quando os dois têm o mesmo CNPJ.
 3. Guarda TODOS os fundos, inclusive os que fecharam (sem viés de sobrevivência); o filtro do site vem depois.
 4. Mostra os resumos que decidem a ligação do histórico: a série de cada classe começa antes da adaptação à RCVM 175
    (então o CNPJ continuou o mesmo e o histórico já está ligado) ou começa só na data da classe nova?
@@ -34,6 +35,7 @@ PASTA = "data/cvm/informe"
 URL_BASE = "https://dados.cvm.gov.br/dados/FI/DOC/INF_DIARIO/DADOS/inf_diario_fi_{mes}.zip"
 INICIO_PADRAO = "2021-01"
 COLUNAS = {  # nome padronizado: nomes possíveis no arquivo da CVM (o primeiro que existir)
+    "tipo": ["TP_FUNDO_CLASSE", "TP_FUNDO"],
     "cnpj": ["CNPJ_FUNDO_CLASSE", "CNPJ_FUNDO"],
     "id_subclasse": ["ID_SUBCLASSE"],
     "data": ["DT_COMPTC"],
@@ -44,6 +46,13 @@ COLUNAS = {  # nome padronizado: nomes possíveis no arquivo da CVM (o primeiro 
     "resgate": ["RESG_DIA"],
     "cotistas": ["NR_COTST"],
 }
+SITUACAO = """CASE
+        WHEN s.cnpj IS NULL THEN 'sem informe'
+        WHEN s.primeira < c.data_inicio - 31 THEN 'série começa antes da classe nova: histórico já ligado pelo CNPJ'
+        WHEN c.data_adaptacao IS NULL OR abs(c.data_adaptacao - c.data_inicio) <= 31
+             THEN 'fundo novo: nasceu já nas regras da RCVM 175'
+        ELSE 'adaptado, mas a série só começa na classe nova: histórico pode estar em outro CNPJ'
+    END"""
 ARQUIVOS = f"read_parquet('{PASTA}/inf_*.parquet', union_by_name=true)"
 
 
@@ -92,6 +101,8 @@ def converter(banco, conteudo, mes):
         valor = "NULL" if real is None else f'"{real}"'
         if padrao == "cnpj":
             partes.append(f"lpad(regexp_replace({valor}, '[^0-9]', '', 'g'), 14, '0') AS cnpj")
+        elif padrao == "tipo":
+            partes.append(f"trim({valor}) AS tipo")
         elif padrao == "id_subclasse":
             partes.append(f"coalesce(nullif(trim({valor}), ''), '') AS id_subclasse")
         elif padrao == "data":
@@ -112,6 +123,15 @@ def valor_ok(padrao, existentes):
     return f'coalesce(trim("{real}"), \'\') <> \'\''
 
 
+def atualizado(banco, arquivo):
+    """O Parquet do mês existe e já tem todas as colunas desta versão do script?"""
+    if not os.path.exists(arquivo):
+        return False
+    caminho = arquivo.replace("\\", "/")
+    nomes = {n for (n,) in banco.sql(f"SELECT name FROM parquet_schema('{caminho}')").fetchall()}
+    return set(COLUNAS) <= nomes
+
+
 def main():
     inicio = sys.argv[1] if len(sys.argv) > 1 else INICIO_PADRAO
     os.makedirs(PASTA, exist_ok=True)
@@ -121,7 +141,7 @@ def main():
     comeco = time.time()
     for i, mes in enumerate(lista, 1):
         arquivo = os.path.join(PASTA, f"inf_{mes}.parquet")
-        if os.path.exists(arquivo) and mes not in recentes:
+        if mes not in recentes and atualizado(trabalho, arquivo):
             continue
         conteudo = baixar(mes)
         if conteudo is None:
@@ -155,27 +175,23 @@ def main():
                round(100 * avg((s.meses >= 60)::INT), 1) AS pct_60_meses,
                round(100 * avg(coalesce(s.tem_subclasse, false)::INT), 1) AS pct_com_subclasse_no_informe
         FROM classes AS c LEFT JOIN serie AS s ON s.cnpj = c.cnpj_classe WHERE c.no_site GROUP BY 1 ORDER BY 1""")
-    mostrar(banco, "3. A ligação do histórico: a série começa antes da classe nova? (classes do site)", """
-        SELECT CASE
-                   WHEN s.cnpj IS NULL THEN 'sem informe'
-                   WHEN s.primeira < c.data_inicio - 31 THEN 'série começa antes: histórico já ligado pelo CNPJ'
-                   WHEN c.data_adaptacao IS NOT NULL AND c.data_inicio >= DATE '2023-10-01'
-                        THEN 'série começa na classe nova: histórico pode estar em outro CNPJ'
-                   ELSE 'série começa na classe nova: fundo novo de verdade'
-               END AS situacao, COUNT(*) AS classes, round(sum(c.patrimonio) / 1e9, 1) AS pl_bilhoes
+    mostrar(banco, "3. A ligação do histórico: a série começa antes da classe nova? (classes do site)", f"""
+        SELECT {SITUACAO} AS situacao, COUNT(*) AS classes, round(sum(c.patrimonio) / 1e9, 1) AS pl_bilhoes
         FROM classes AS c LEFT JOIN serie AS s ON s.cnpj = c.cnpj_classe WHERE c.no_site GROUP BY 1 ORDER BY 2 DESC""")
-    mostrar(banco, "4. As 10 maiores classes do site cuja série começa na classe nova (candidatas à ligação)", """
+    mostrar(banco, "4. As 10 maiores classes adaptadas cuja série só começa na classe nova (candidatas à ligação)", f"""
         SELECT c.cnpj_classe, left(c.nome_classe, 50) AS classe, c.data_inicio, c.data_adaptacao, s.primeira,
                s.meses, round(c.patrimonio / 1e9, 2) AS pl_bilhoes
         FROM classes AS c JOIN serie AS s ON s.cnpj = c.cnpj_classe
-        WHERE c.no_site AND s.primeira >= c.data_inicio - 31 AND c.data_adaptacao IS NOT NULL
+        WHERE c.no_site AND {SITUACAO} LIKE 'adaptado%'
         ORDER BY c.patrimonio DESC NULLS LAST LIMIT 10""")
     mostrar(banco, "5. Qualidade: linhas repetidas, cota zerada e saltos de cota maiores que 30% num dia", """
         WITH d AS (SELECT cnpj, id_subclasse, data, cota,
-                          cota / lag(cota) OVER (PARTITION BY cnpj, id_subclasse ORDER BY data) - 1 AS variacao
+                          cota / lag(cota) OVER (PARTITION BY cnpj, id_subclasse, tipo ORDER BY data) - 1 AS variacao
                    FROM informe WHERE cota > 0)
         SELECT (SELECT COUNT(*) FROM (SELECT cnpj, id_subclasse, data FROM informe GROUP BY ALL HAVING COUNT(*) > 1))
                    AS linhas_repetidas,
+               (SELECT COUNT(*) FROM (SELECT cnpj, id_subclasse, tipo, data FROM informe GROUP BY ALL
+                                      HAVING COUNT(*) > 1)) AS repetidas_mesmo_tipo,
                (SELECT COUNT(*) FROM informe WHERE coalesce(cota, 0) <= 0) AS cotas_zeradas_ou_vazias,
                (SELECT COUNT(*) FROM d WHERE abs(variacao) > 0.3) AS saltos_maiores_que_30pct,
                (SELECT COUNT(DISTINCT cnpj) FROM d WHERE abs(variacao) > 0.3) AS cnpjs_com_salto""")
