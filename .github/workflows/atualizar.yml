@@ -42,6 +42,7 @@ jobs:
             data/cvm/informe
             data/cvm/cda
             data/referencias
+            data/textos
           key: dados-${{ github.run_id }}
           restore-keys: dados-
 
@@ -75,6 +76,12 @@ jobs:
       - name: "Fase 5: dados do site"
         run: python -u src/gerar_site.py
 
+      - name: "Fase 7: textos dos fundos (IA, conferidos pelo código)"
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          LIMITE_TEXTOS: "300"
+        run: python -u src/gerar_textos.py
+
       - name: Guardar os dados baixados para amanhã
         if: always()
         uses: actions/cache/save@v5
@@ -83,6 +90,7 @@ jobs:
             data/cvm/informe
             data/cvm/cda
             data/referencias
+            data/textos
           key: dados-${{ github.run_id }}
 
       - name: Conferir os números antes de publicar
