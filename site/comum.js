@@ -46,16 +46,21 @@ async function carregar(caminho) {
   return resposta.json();
 }
 
+// Fase 8: o site conta visitas com o GoatCounter (sem cookies e sem guardar dados pessoais); o rodapé avisa.
+const AVISO_VISITAS = "Este site conta as visitas com o GoatCounter, sem cookies e sem guardar dados pessoais.";
+
 async function rodape() {
   try {
     const geral = await carregar("dados/geral.json");
     document.getElementById("rodape").innerHTML =
       geral.avisos.map((a) => `<p><strong>${escapar(a)}</strong></p>`).join("") +
       `<p>${escapar(geral.fonte)}</p>` +
-      `<p>Dados até ${data(geral.data_referencia)}. Atualizado em ${escapar(geral.gerado_em)}.</p>`;
+      `<p>Dados até ${data(geral.data_referencia)}. Atualizado em ${escapar(geral.gerado_em)}.</p>` +
+      `<p>${AVISO_VISITAS}</p>`;
     return geral;
   } catch (erro) {
-    document.getElementById("rodape").textContent = "Análise informativa, não recomendação de investimento.";
+    document.getElementById("rodape").textContent =
+      "Análise informativa, não recomendação de investimento. " + AVISO_VISITAS;
     return null;
   }
 }

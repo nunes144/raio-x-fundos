@@ -62,7 +62,7 @@ Os dados ficam em `data/` e as saídas em `outputs/`. As duas pastas não vão p
 | 5 | Site, primeira versão: busca e página do fundo no GitHub Pages | feita |
 | 6 | Automação: GitHub Actions atualizando tudo todo dia | feita |
 | 7 | IA: explicação de cada fundo com os números conferidos; busca nos regulamentos | feita (textos dos fundos e perguntas aos regulamentos) |
-| 8 | Uso real: medir o uso e avisar sobre mudanças importantes | em andamento (página "O que mudou" no ar) |
+| 8 | Uso real: medir o uso e avisar sobre mudanças importantes | feita |
 
 ## Fase 0: o escopo
 
@@ -242,6 +242,10 @@ Para não dar alarme falso, um campo que a CVM deixou de informar num dia não c
 em mais de 10% dos fundos de uma vez (quase sempre uma mudança no arquivo da CVM, não nos fundos) é pulado naquela
 rodada. O retrato do dia anterior fica guardado no cache do GitHub Actions; se o cache se perder, a comparação
 recomeça no dia seguinte.
+
+**Medir o uso.** As páginas contam as visitas com o [GoatCounter](https://www.goatcounter.com), que não usa cookies
+nem guarda dados pessoais; o rodapé do site avisa isso. O painel (raio-x-fundos.goatcounter.com) mostra quantas
+pessoas usam o site e quais fundos elas mais abrem, porque o endereço da página de cada fundo leva o CNPJ.
 
 ## Por que a unidade é a classe de cotas
 
