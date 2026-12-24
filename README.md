@@ -1,9 +1,9 @@
 # raio-x-fundos
 
 Site público e gratuito que mostra, para qualquer investidor, o raio-X do seu fundo de investimento: quanto ele
-rendeu de verdade contra o CDI, se é consistente, quanto arrisca, o que tem dentro, se é só um "Ibovespa disfarçado"
-e como se compara com fundos parecidos. Tudo com dados oficiais da CVM, atualizado sozinho todo dia, e explicado em
-português simples.
+rendeu de verdade contra o CDI, se é consistente, quanto arrisca, onde o dinheiro está de fato, se é só um "Ibovespa
+disfarçado" e como se compara com fundos parecidos. Tudo com dados oficiais da CVM, atualizado sozinho todo dia, e
+explicado em português simples.
 
 **Site: https://nunes144.github.io/raio-x-fundos/** (atualizado sozinho de segunda a sábado de manhã)
 
@@ -16,7 +16,8 @@ vender ou manter nenhum fundo.
   do Banco Central. Cada número mostra a fonte e a data.
 - **O código calcula, a IA explica, o código confere.** Nenhum número escrito pela IA vai para o site sem bater com o
   número calculado.
-- **Sem viés de sobrevivência.** Fundos que fecharam continuam na base e entram nas comparações.
+- **Sem esconder o viés de sobrevivência.** Fundos que fecharam continuam na base; o site mostra, ao lado de cada
+  comparação, quantos fundos do grupo ficaram pelo caminho e como iam antes de fechar.
 - **Sem olhar o futuro.** Cada comparação usa só o que já era público na data.
 - **Créditos da fonte.** Os dados da CVM são publicados sob a licença ODbL: o site cita a CVM como fonte, e uma base
   de dados derivada, se publicada, fica sob a mesma licença.
@@ -34,6 +35,8 @@ python -u src/montar_cotas.py
 python -u src/baixar_referencias.py
 python -u src/baixar_carteiras.py
 python -u src/calcular_metricas.py
+python -u src/calcular_sobrevivencia.py
+python -u src/calcular_parecido_indice.py
 python -u src/gerar_site.py
 python -u src/conferir_site.py
 python -m http.server 8000 --directory site
@@ -51,8 +54,8 @@ Os dados ficam em `data/` e as saídas em `outputs/`. As duas pastas não vão p
 | 0 | Escopo e regras: quais fundos entram, quais métricas, como escrever para leigos sem recomendar | feita |
 | 1 | Cadastro: uma linha por classe, com fundo, gestor, taxas, aplicação mínima e prazo de resgate | feita |
 | 2 | Cotas diárias: histórico de cota, patrimônio, aplicações, resgates e cotistas, conferido | feita |
-| 3 | Métricas: retorno contra o CDI, consistência, risco, comparação com pares, viés de sobrevivência | feita (falta o viés de sobrevivência no ranking) |
-| 4 | Carteira (CDA): o que tem dentro e o teste do "Ibovespa disfarçado" | em andamento (fundos espelho feitos) |
+| 3 | Métricas: retorno contra o CDI, consistência, risco, comparação com pares, viés de sobrevivência | feita |
+| 4 | Carteira (CDA): fundos espelho, fundos que recebem o dinheiro de outros fundos e o teste do "Ibovespa disfarçado" | feita |
 | 5 | Site, primeira versão: busca e página do fundo no GitHub Pages | feita |
 | 6 | Automação: GitHub Actions atualizando tudo todo dia | feita |
 | 7 | IA: explicação de cada fundo com os números conferidos; busca nos regulamentos | |
@@ -134,6 +137,16 @@ O que os números mostram (dezembro de 2026): só 37% dos fundos de ações ganh
 dos fundos de renda fixa conservadores fica em 98% do CDI; e o fundo DI típico perde do CDI em 3 de cada 4 janelas de
 12 meses, porque a taxa come a diferença.
 
+**Viés de sobrevivência.** O ranking compara cada fundo com os que existem hoje, mas muitos ficam pelo caminho.
+`src/investigar_sobreviventes.py` e `src/calcular_sobrevivencia.py` usam o informe diário (que guarda também os fundos
+que fecharam) e os cadastros novo e antigo da CVM para medir isso. Das classes parecidas com as do site que tinham
+R$ 10 milhões ou mais há 5 anos, fecharam ou foram incorporadas 51% dos multimercados, 31% dos fundos de ações e 16%
+dos de renda fixa (em 3 anos: 34%, 16% e 8%; em 12 meses, quase nenhuma). E quem fechou costumava ir mal: no último
+ano antes de fechar, estava em média no percentil 34 a 43 do grupo, e cerca de dois terços abaixo do meio. Então o
+grupo dos sobreviventes é melhor do que o grupo completo era. O site não muda o percentil, mas mostra esses números
+ao lado da comparação: ficar no meio dos que sobraram vale um pouco mais do que parece. Os fundos de condomínio
+fechado (que acabam no vencimento) não contam como fechamento.
+
 ## Fase 4: as carteiras e os fundos espelho
 
 `src/baixar_carteiras.py` baixa a carteira mensal dos fundos (CDA) e acha os **fundos espelho**: fundos de cotas com
@@ -142,20 +155,35 @@ principal com mais espelhos tem 35. No ranking, um fundo e os seus espelhos form
 6.062 classes do ranking de 12 meses são 3.901 famílias); no site, cada espelho aponta para o fundo principal, e o
 principal lista os seus espelhos.
 
+**Fundos que recebem o dinheiro de outros fundos.** Quando 90% ou mais do patrimônio de um fundo vem de outros fundos
+(1.845 classes do site), quem investe de fato entra por um desses fundos. A aplicação mínima, as taxas e os prazos da
+página do fundo principal (às vezes R$ 0 e D+0) são as condições para os fundos que investem nele, não para a pessoa;
+a página avisa isso.
+
+**O teste do "Ibovespa disfarçado".** `src/calcular_parecido_indice.py` mede, semana a semana, o quanto cada fundo
+de ações andou junto com o Ibovespa em 12 meses e 3 anos: o R² (quanto do sobe e desce acompanhou o índice), o beta e
+a distância do índice (tracking error). Semana a semana, e não dia a dia, porque muitos fundos de ações usam a cota
+de abertura. Um fundo ganha o aviso quando fica a 4% ao ano ou menos do Ibovespa (com R² de 92% ou mais), não é um
+fundo de índice declarado e cobra 1% ao ano ou mais. Em dezembro de 2026 foram 37 de 966 fundos ativos, quase todos
+fundos de ações tradicionais de bancos, alguns cobrando 4% ao ano; os fundos de índice do Ibovespa cobram, na
+mediana, 0,93%. O aviso só mostra os números: quem lê decide se a taxa vale.
+
 ## Fase 5: o site
 
 `src/gerar_site.py` escreve os dados do site em `site/dados/` (um arquivo por fundo, mais a lista da busca), e as
 páginas em `site/` leem esses arquivos. É um site estático: sem servidor e sem banco de dados no ar. Cada página
 mostra os números com uma frase explicando o que querem dizer, a posição entre fundos parecidos, o gráfico de
 "quanto viraram R$ 100", custos e prazos, e avisos automáticos (fundo pequeno, histórico curto, informe atrasado,
-salto de cota suspeito, taxa não informada separadamente).
+salto de cota suspeito, taxa não informada separadamente, fundo que recebe o dinheiro de outros fundos, fundo parecido
+com o Ibovespa).
 
 ## Fase 6: no ar, todo dia
 
 O GitHub Actions (`.github/workflows/atualizar.yml`) roda de segunda a sábado às 8h17 de Brasília: baixa só o que
 falta (os dados dos dias anteriores ficam guardados no cache do GitHub), roda as Fases 1 a 5 e publica no GitHub
-Pages. Antes de publicar, `src/conferir_site.py` confere o número de fundos, a data dos dados, o CDI de 12 meses e o
-maior fundo de renda fixa; se algo vier absurdo, nada é publicado e o site continua com a versão anterior.
+Pages. Antes de publicar, `src/conferir_site.py` confere o número de fundos, a data dos dados, o CDI de 12 meses, a
+fração de fundos com 12 meses de dados e o % do CDI mediano dos 5 maiores fundos de renda fixa; se algo vier
+absurdo, nada é publicado e o site continua com a versão anterior.
 
 ## Por que a unidade é a classe de cotas
 
