@@ -85,8 +85,8 @@ jobs:
       - name: "Fase 7: regulamentos (download, leitura e perguntas)"
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-          LIMITE_DOWNLOADS: "900"     # 1 segundo de pausa entre um e outro: uns 25 minutos
-          LIMITE_RESPOSTAS: "600"     # limitado a 400 mil tokens por minuto: uns 40 minutos
+          LIMITE_DOWNLOADS: "500"     # uns 3 segundos cada (com a pausa de 1 segundo): uns 25 minutos
+          LIMITE_RESPOSTAS: "600"     # limitado a 350 mil tokens por minuto: uns 45 minutos
         run: python -u src/ler_regulamentos.py
 
       - name: Guardar os dados baixados para amanhã

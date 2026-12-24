@@ -304,6 +304,8 @@ def main():
         for n, futuro in enumerate(concurrent.futures.as_completed(futuros), 1):
             try:
                 cnpj, texto, t_in, t_out = futuro.result()
+            except concurrent.futures.CancelledError:   # pedido cancelado depois de um erro da API: só pula
+                continue
             except RuntimeError as erro:
                 if not parar:
                     print(f"  Erro na API, parando os pedidos novos: {erro}", flush=True)

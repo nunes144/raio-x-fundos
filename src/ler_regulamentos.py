@@ -40,6 +40,7 @@ import gzip
 import hashlib
 import io
 import json
+import logging
 import os
 import re
 import threading
@@ -50,6 +51,8 @@ import urllib.request
 import zipfile
 
 import duckdb
+
+logging.getLogger("pypdf").setLevel(logging.ERROR)   # sem os milhares de avisos de PDF malformado no registro
 
 from explorar_cadastro import salvar_utf8
 from gerar_textos import escrever_api
@@ -70,8 +73,10 @@ MAX_CARACTERES = 150_000                       # o que a IA lê de cada regulame
 TRABALHADORES = 4
 # A conta da API aceita até 500 mil tokens de entrada por minuto no Haiku; com 4 pedidos de uns 24 mil tokens ao mesmo
 # tempo, isso estoura em segundos (aconteceu no teste com 40 fundos). O script espera antes de cada pedido para ficar
-# abaixo deste limite, contando os tokens pelo tamanho do texto (uns 3 caracteres por token, por segurança).
-TOKENS_POR_MINUTO = int(os.environ.get("TOKENS_POR_MINUTO", "400000"))
+# abaixo deste limite. Antes do pedido, os tokens são estimados pelo tamanho do texto (2,5 caracteres por token, por
+# segurança); depois, a estimativa é trocada pelo número que a API informou. Se mesmo assim vier o erro 429 (limite),
+# o pedido espera um minuto e tenta de novo, até 4 vezes.
+TOKENS_POR_MINUTO = int(os.environ.get("TOKENS_POR_MINUTO", "350000"))
 PRECO_ENTRADA, PRECO_SAIDA = 0.10, 0.50        # US$ por milhão de tokens (Haiku 5.5, prompts até 100 mil tokens)
 COMECO = time.time()
 # Palavras de recomendação ou previsão. A lista é menor que a dos textos dos fundos: num regulamento, "garantia"
@@ -129,16 +134,22 @@ class Limitador:
         self.por_minuto, self.enviados, self.trava = por_minuto, [], threading.Lock()
 
     def esperar(self, tokens):
+        """Espera até caber; devolve o registro do pedido, para corrigir depois com os tokens de verdade."""
         tokens = min(tokens, self.por_minuto)
         while True:
             with self.trava:
                 agora = time.time()
-                self.enviados = [(t, n) for t, n in self.enviados if agora - t < 60]
-                if sum(n for _, n in self.enviados) + tokens <= self.por_minuto:
-                    self.enviados.append((agora, tokens))
-                    return
+                self.enviados = [r for r in self.enviados if agora - r[0] < 60]
+                if sum(r[1] for r in self.enviados) + tokens <= self.por_minuto:
+                    registro = [agora, tokens]
+                    self.enviados.append(registro)
+                    return registro
                 espera = 60 - (agora - self.enviados[0][0]) + 0.5
             time.sleep(espera)
+
+    def corrigir(self, registro, tokens):
+        with self.trava:
+            registro[1] = tokens
 
 
 LIMITADOR = Limitador(TOKENS_POR_MINUTO)
@@ -451,6 +462,20 @@ def resposta_falsa(texto):
     return json.dumps({"respostas": respostas}, ensure_ascii=False)
 
 
+def pedir(mensagem, chave):
+    """Um pedido à API, respeitando o limite de tokens por minuto; no erro 429, espera um minuto e tenta de novo."""
+    for tentativa in range(4):
+        registro = LIMITADOR.esperar(int((len(SISTEMA) + len(mensagem)) / 2.5))
+        try:
+            resposta, a, b = escrever_api(SISTEMA, mensagem, chave, max_tokens=2500)
+            LIMITADOR.corrigir(registro, a)
+            return resposta, a, b
+        except RuntimeError as erro:
+            if "429" not in str(erro) or tentativa == 3:
+                raise
+            time.sleep(60)
+
+
 def responder(cnpj, texto, chave):
     """Pede as respostas à IA (até 2 tentativas se o JSON vier quebrado).
     Devolve (aprovadas, motivos, reprovadas, tokens)."""
@@ -461,8 +486,7 @@ def responder(cnpj, texto, chave):
         if os.environ.get("RAIOX_TEXTO_FALSO"):     # só para testar o fluxo sem gastar (não vai para o site real)
             resposta, a, b = resposta_falsa(texto), 0, 0
         else:
-            LIMITADOR.esperar((len(SISTEMA) + len(mensagem)) // 3)
-            resposta, a, b = escrever_api(SISTEMA, mensagem, chave, max_tokens=2500)
+            resposta, a, b = pedir(mensagem, chave)
         t_in, t_out = t_in + a, t_out + b
         achou = re.search(r"\{.*\}", resposta, re.DOTALL)
         try:
@@ -526,13 +550,22 @@ def main():
     def tarefa(r):
         return r, *responder(r["cnpj"], ler_texto(r["cnpj"])[1], chave)
 
+    def guardar():
+        with open(RESPOSTAS, "w", encoding="utf-8") as arquivo:
+            json.dump(guardadas, arquivo, ensure_ascii=False, indent=1)
+
     entrada = saida = 0
     motivos_total, reprovadas_total, respondidos, parar = {}, [], 0, False
     with concurrent.futures.ThreadPoolExecutor(TRABALHADORES) as executor:
         futuros = [executor.submit(tarefa, r) for r in pendentes]
         for n, futuro in enumerate(concurrent.futures.as_completed(futuros), 1):
+            # Um erro da API (falta de saldo, limite, fora do ar) para os pedidos novos, mas não derruba o script:
+            # as respostas já feitas são guardadas e o site é publicado com o que tiver. Os pedidos cancelados
+            # também passam por aqui (CancelledError), e são só pulados.
             try:
                 r, aprovadas, motivos, reprovadas, (t_in, t_out) = futuro.result()
+            except concurrent.futures.CancelledError:
+                continue
             except RuntimeError as erro:
                 if not parar:
                     print(f"  Erro na API, parando os pedidos novos: {erro}", flush=True)
@@ -548,9 +581,9 @@ def main():
                                     "gerado_em": time.strftime("%Y-%m-%d"), "falso": falso}
             respondidos += 1
             if n % 50 == 0:
+                guardar()                               # de 50 em 50, para não perder nada se a rodada cair
                 print(f"  {n}/{len(pendentes)} fundos respondidos", flush=True)
-    with open(RESPOSTAS, "w", encoding="utf-8") as arquivo:
-        json.dump(guardadas, arquivo, ensure_ascii=False, indent=1)
+    guardar()
     with open(REPROVADAS, "w", encoding="utf-8") as arquivo:
         json.dump(reprovadas_total, arquivo, ensure_ascii=False, indent=1)
 
