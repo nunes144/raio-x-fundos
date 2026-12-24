@@ -198,7 +198,7 @@ function custos() {
 function trechos(x) {
   const lista = x.trechos || [];
   if (!lista.length) return "";
-  const paginas = [...new Set(lista.map((t) => t.pagina).filter(Boolean))];
+  const paginas = [...new Set(lista.map((t) => t.pagina).filter(Boolean))].sort((a, b) => a - b);
   const titulo = (lista.length > 1 ? "Trechos do regulamento" : "Trecho do regulamento") +
     (paginas.length ? `, ${paginas.length > 1 ? "páginas" : "página"} ${paginas.join(" e ")}` : "");
   return `<details><summary>${titulo}</summary>${lista.map((t) =>
@@ -217,6 +217,16 @@ function regulamento() {
     <a href="${escapar(r.link)}" target="_blank" rel="noopener">Abrir o documento completo</a>.
     ${itens ? "As respostas saem do próprio texto do regulamento; os trechos de cada uma estão logo abaixo dela." : ""}</p>`;
   return `<h2>O que diz o regulamento</h2><div class="bloco">${itens}${documento}</div>`;
+}
+
+// O que mudou neste fundo nos últimos 90 dias (Fase 8): taxas, prazos, gestora, regulamento novo.
+function mudancas() {
+  const lista = fundo.mudancas || [];
+  if (!lista.length) return "";
+  return `<h2>O que mudou recentemente</h2><div class="bloco"><table class="tabela">${lista.map((m) =>
+    `<tr><td>${data(m.data)}</td><td>${descreverMudanca(m)}</td></tr>`).join("")}</table>
+    <p class="sub">Mudanças nos dados que o fundo informa à CVM, comparadas dia a dia.
+    <a href="mudancas.html">Ver as mudanças de todos os fundos</a>.</p></div>`;
 }
 
 function tamanho() {
@@ -282,6 +292,7 @@ async function iniciar() {
     ${ligados()}
     ${grafico()}
     ${custos()}
+    ${mudancas()}
     ${regulamento()}
     ${tamanho()}`;
   document.querySelectorAll(".janelas button:not([disabled])").forEach((b) =>

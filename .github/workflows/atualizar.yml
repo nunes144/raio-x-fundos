@@ -89,6 +89,9 @@ jobs:
           LIMITE_RESPOSTAS: "600"     # limitado a 350 mil tokens por minuto: uns 45 minutos
         run: python -u src/ler_regulamentos.py
 
+      - name: "Fase 8: o que mudou nos fundos"
+        run: python -u src/gerar_mudancas.py
+
       - name: Guardar os dados baixados para amanhã
         if: always()
         uses: actions/cache/save@v5

@@ -40,6 +40,7 @@ python -u src/calcular_parecido_indice.py
 python -u src/gerar_site.py
 python -u src/gerar_textos.py        (precisa da variável ANTHROPIC_API_KEY; sem ela, pula os textos novos)
 python -u src/ler_regulamentos.py    (também usa a ANTHROPIC_API_KEY; sem ela, só baixa os regulamentos)
+python -u src/gerar_mudancas.py
 python -u src/conferir_site.py
 python -m http.server 8000 --directory site
 ```
@@ -61,7 +62,7 @@ Os dados ficam em `data/` e as saídas em `outputs/`. As duas pastas não vão p
 | 5 | Site, primeira versão: busca e página do fundo no GitHub Pages | feita |
 | 6 | Automação: GitHub Actions atualizando tudo todo dia | feita |
 | 7 | IA: explicação de cada fundo com os números conferidos; busca nos regulamentos | feita (textos dos fundos e perguntas aos regulamentos) |
-| 8 | Uso real: medir o uso e avisar sobre mudanças importantes | |
+| 8 | Uso real: medir o uso e avisar sobre mudanças importantes | em andamento (página "O que mudou" no ar) |
 
 ## Fase 0: o escopo
 
@@ -222,12 +223,25 @@ classes do site têm regulamento nos dados abertos da CVM, com link para o arqui
   do PDF bagunça; numa tabela, aceita pedaços próximos fora de ordem, porque o PDF às vezes troca a ordem das
   colunas). A página mostra o trecho como está no documento, com o número da página, e não como a IA copiou.
 - **Conferência.** Todo número da resposta precisa estar nos trechos (20,00% e 20% contam como o mesmo número);
-  palavras de recomendação ou previsão reprovam. Resposta reprovada não vai para o site. No teste com os 40 maiores
-  fundos, 91% das respostas passaram; as reprovadas eram quase todas prazos ou limites que a IA citou sem copiar o
-  trecho que os comprova.
-- **Custo.** Um regulamento tem uns 24 mil tokens. Os 8 mil fundos custam uns US$ 25 uma vez só, feitos aos poucos
-  (até 600 por dia no GitHub Actions, em umas duas semanas); depois, só os regulamentos que mudarem são lidos de novo.
-  Os pedidos à IA são segurados para ficar abaixo do limite de tokens por minuto da conta da API.
+  palavras de recomendação ou previsão reprovam. Resposta reprovada não vai para o site. Na primeira rodada completa,
+  com os 600 maiores fundos, 91% das respostas passaram (2.175 de 2.400); as reprovadas eram quase todas prazos ou
+  limites que a IA citou sem copiar o trecho que os comprova.
+- **Custo.** Um regulamento tem uns 26 mil tokens. Cada rodada responde até 600 fundos por uns US$ 2; os 8 mil
+  fundos ficam prontos em umas duas semanas, por uns US$ 25 no total. Depois, só os regulamentos que mudarem são lidos
+  de novo. Os pedidos à IA são segurados para ficar abaixo do limite de tokens por minuto da conta da API, e um erro da
+  API não derruba a rodada: as respostas já feitas são guardadas e o site é publicado com o que tiver.
+
+## Fase 8: o que mudou nos fundos
+
+`src/gerar_mudancas.py` compara, a cada atualização, o que cada fundo informa à CVM com o dia anterior: taxa de
+administração, de performance e de saída, aplicação mínima, prazo de resgate, gestora, administradora, regulamento
+novo (com as respostas às quatro perguntas que mudaram junto) e fundos que entraram ou saíram do site. As mudanças dos
+últimos 90 dias aparecem na página "O que mudou nos fundos" e na página de cada fundo.
+
+Para não dar alarme falso, um campo que a CVM deixou de informar num dia não conta como mudança, e um campo que mude
+em mais de 10% dos fundos de uma vez (quase sempre uma mudança no arquivo da CVM, não nos fundos) é pulado naquela
+rodada. O retrato do dia anterior fica guardado no cache do GitHub Actions; se o cache se perder, a comparação
+recomeça no dia seguinte.
 
 ## Por que a unidade é a classe de cotas
 

@@ -59,3 +59,16 @@ async function rodape() {
     return null;
   }
 }
+
+// Fase 8: uma mudança registrada (gerar_mudancas.py) em uma frase, para a página "O que mudou" e a de cada fundo.
+function descreverMudanca(m) {
+  if (m.campo === "entrou") return "Entrou no site.";
+  if (m.campo === "saiu") return "Saiu do site: foi encerrado, incorporado por outro fundo ou deixou de cumprir os critérios do site.";
+  if (m.campo === "regulamento") {
+    const respostas = (m.respostas_que_mudaram || []).map((r) => `<li>${escapar(r)}</li>`).join("");
+    return `Regulamento novo enviado à CVM em ${data(m.agora)} (o anterior era de ${data(m.antes)}).
+      <a href="${escapar(m.link)}" target="_blank" rel="noopener">Abrir o documento</a>.
+      ${respostas ? `<ul>${respostas}</ul>` : ""}`;
+  }
+  return `${escapar(m.rotulo)}: ${escapar(m.antes)} → <strong>${escapar(m.agora)}</strong>.`;
+}

@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>O que mudou nos fundos | raio-x-fundos</title>
+  <meta name="description" content="Fundos que mudaram taxas, prazos, gestora ou regulamento, com dados oficiais da CVM.">
+  <link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+  <header class="topo">
+    <div class="dentro">
+      <a class="marca" href="index.html">raio-x<span>-fundos</span></a>
+      <span class="lema"><a href="index.html">← buscar um fundo</a></span>
+    </div>
+  </header>
+  <main class="dentro">
+    <h1>O que mudou nos fundos</h1>
+    <p class="sub" id="explica">Carregando as mudanças...</p>
+    <div class="busca">
+      <input id="texto" type="search" placeholder="Filtrar pelo nome do fundo..." autocomplete="off">
+      <select id="campo" aria-label="Tipo de mudança">
+        <option value="">Todas as mudanças</option>
+        <option value="taxa_adm">Taxa de administração</option>
+        <option value="taxa_performance">Taxa de performance</option>
+        <option value="taxa_saida">Taxa de saída</option>
+        <option value="aplicacao_minima">Aplicação mínima</option>
+        <option value="resgate">Prazo de resgate</option>
+        <option value="gestor">Gestora</option>
+        <option value="administrador">Administradora</option>
+        <option value="regulamento">Regulamento novo</option>
+        <option value="entrou">Entrou no site</option>
+        <option value="saiu">Saiu do site</option>
+      </select>
+    </div>
+    <div id="contagem" class="contagem"></div>
+    <div id="lista"></div>
+  </main>
+  <footer><div class="dentro" id="rodape"></div></footer>
+  <script src="comum.js"></script>
+  <script src="mudancas.js"></script>
+</body>
+</html>
