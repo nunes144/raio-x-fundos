@@ -21,7 +21,7 @@ concurrency:
 jobs:
   atualizar:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 150
     steps:
       - name: Pegar o código do repositório
         uses: actions/checkout@v6
@@ -81,6 +81,13 @@ jobs:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           LIMITE_TEXTOS: "1000"
         run: python -u src/gerar_textos.py
+
+      - name: "Fase 7: regulamentos (download, leitura e perguntas)"
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          LIMITE_DOWNLOADS: "900"     # 1 segundo de pausa entre um e outro: uns 25 minutos
+          LIMITE_RESPOSTAS: "600"     # limitado a 400 mil tokens por minuto: uns 40 minutos
+        run: python -u src/ler_regulamentos.py
 
       - name: Guardar os dados baixados para amanhã
         if: always()

@@ -194,6 +194,31 @@ function custos() {
     `<tr><td>${a}</td><td>${b}</td></tr>`).join("")}</table>${nota}</div>`;
 }
 
+// O que diz o regulamento: respostas tiradas do próprio documento, sempre com o trecho original e o link na CVM.
+function trechos(x) {
+  const lista = x.trechos || [];
+  if (!lista.length) return "";
+  const paginas = [...new Set(lista.map((t) => t.pagina).filter(Boolean))];
+  const titulo = (lista.length > 1 ? "Trechos do regulamento" : "Trecho do regulamento") +
+    (paginas.length ? `, ${paginas.length > 1 ? "páginas" : "página"} ${paginas.join(" e ")}` : "");
+  return `<details><summary>${titulo}</summary>${lista.map((t) =>
+    `<p class="sub" style="border-left:3px solid var(--linha);padding-left:10px">“${escapar(t.texto)}”</p>`).join("")}</details>`;
+}
+
+function regulamento() {
+  const r = fundo.regulamento;
+  if (!r) return "";
+  const ponto = (t) => (t && !/[.!?]$/.test(t) ? t + "." : t);
+  const itens = (r.respostas || []).map((x) => `<div class="posicao"><p><strong>${escapar(x.pergunta)}:</strong>
+    ${escapar(ponto(x.resposta))} ${escapar(ponto(x.explicacao))}</p>
+    ${trechos(x)}
+    </div>`).join("");
+  const documento = `<p class="sub">Regulamento enviado à CVM em ${data(r.recebido)}.
+    <a href="${escapar(r.link)}" target="_blank" rel="noopener">Abrir o documento completo</a>.
+    ${itens ? "As respostas saem do próprio texto do regulamento; os trechos de cada uma estão logo abaixo dela." : ""}</p>`;
+  return `<h2>O que diz o regulamento</h2><div class="bloco">${itens}${documento}</div>`;
+}
+
 function tamanho() {
   const f = fundo;
   const cotistas = f.cotistas_12m_atras
@@ -257,6 +282,7 @@ async function iniciar() {
     ${ligados()}
     ${grafico()}
     ${custos()}
+    ${regulamento()}
     ${tamanho()}`;
   document.querySelectorAll(".janelas button:not([disabled])").forEach((b) =>
     b.addEventListener("click", () => trocarJanela(Number(b.dataset.meses))));

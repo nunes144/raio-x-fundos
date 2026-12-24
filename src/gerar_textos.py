@@ -214,7 +214,7 @@ def conferir(texto, dados):
 
 
 def escrever(dados, chave):
-    """Chama a API da Anthropic (sem biblioteca extra). Devolve (texto, tokens de entrada, tokens de saída)."""
+    """O parágrafo de um fundo. Devolve (texto, tokens de entrada, tokens de saída)."""
     if os.environ.get("RAIOX_TEXTO_FALSO"):        # só para testar o fluxo sem gastar (não vai para o site real)
         j = next(iter(dados["janelas"].values()), {})
         return (f"O fundo {dados['nome']} é um fundo de {dados['tipo']} comparado com o {dados['comparado_com']}. "
@@ -222,18 +222,23 @@ def escrever(dados, chave):
                 f"{j.get('oscilacao', '')}. A taxa de administração é de "
                 f"{dados.get('custos', {}).get('taxa_de_administracao', 'não informada')}. Esses números mostram o "
                 f"que aconteceu no passado, e não o que vai acontecer.", 0, 0)
+    return escrever_api(SISTEMA, "FICHA:\n" + json.dumps(dados, ensure_ascii=False, indent=1), chave)
+
+
+def escrever_api(sistema, mensagem, chave, max_tokens=1500):
+    """Um pedido à API da Anthropic (sem biblioteca extra). Devolve (texto, tokens de entrada, tokens de saída).
+    Também usado por ler_regulamentos.py."""
     # O Haiku 5.5 "pensa" antes de responder por padrão, e esse pensamento gasta o max_tokens (na primeira rodada,
-    # os 600 tokens foram todos para o pensamento e o texto veio vazio). Para um parágrafo a partir de uma ficha
-    # pronta, pensar não é preciso: thinking desligado e esforço baixo, com folga de tokens.
-    corpo = json.dumps({"model": MODELO, "max_tokens": 1500, "system": SISTEMA,
+    # os 600 tokens foram todos para o pensamento e o texto veio vazio). Para estas tarefas, pensar não é preciso:
+    # thinking desligado e esforço baixo, com folga de tokens.
+    corpo = json.dumps({"model": MODELO, "max_tokens": max_tokens, "system": sistema,
                         "thinking": {"type": "disabled"}, "output_config": {"effort": "low"},
-                        "messages": [{"role": "user", "content": "FICHA:\n" + json.dumps(dados, ensure_ascii=False,
-                                                                                         indent=1)}]}).encode("utf-8")
+                        "messages": [{"role": "user", "content": mensagem}]}).encode("utf-8")
     for tentativa in range(5):
         pedido = urllib.request.Request("https://api.anthropic.com/v1/messages", data=corpo, method="POST", headers={
             "x-api-key": chave, "anthropic-version": "2023-06-01", "content-type": "application/json"})
         try:
-            with urllib.request.urlopen(pedido, timeout=60) as resposta:
+            with urllib.request.urlopen(pedido, timeout=120) as resposta:
                 r = json.loads(resposta.read().decode("utf-8"))
             texto = "".join(b.get("text", "") for b in r["content"] if b.get("type") == "text").strip()
             if not texto:

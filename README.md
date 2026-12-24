@@ -39,6 +39,7 @@ python -u src/calcular_sobrevivencia.py
 python -u src/calcular_parecido_indice.py
 python -u src/gerar_site.py
 python -u src/gerar_textos.py        (precisa da variável ANTHROPIC_API_KEY; sem ela, pula os textos novos)
+python -u src/ler_regulamentos.py    (também usa a ANTHROPIC_API_KEY; sem ela, só baixa os regulamentos)
 python -u src/conferir_site.py
 python -m http.server 8000 --directory site
 ```
@@ -59,7 +60,7 @@ Os dados ficam em `data/` e as saídas em `outputs/`. As duas pastas não vão p
 | 4 | Carteira (CDA): fundos espelho, fundos que recebem o dinheiro de outros fundos e o teste do "Ibovespa disfarçado" | feita |
 | 5 | Site, primeira versão: busca e página do fundo no GitHub Pages | feita |
 | 6 | Automação: GitHub Actions atualizando tudo todo dia | feita |
-| 7 | IA: explicação de cada fundo com os números conferidos; busca nos regulamentos | em andamento (textos dos fundos no ar) |
+| 7 | IA: explicação de cada fundo com os números conferidos; busca nos regulamentos | feita (textos dos fundos e perguntas aos regulamentos) |
 | 8 | Uso real: medir o uso e avisar sobre mudanças importantes | |
 
 ## Fase 0: o escopo
@@ -204,6 +205,29 @@ confere.
 - **Custo.** Os textos ficam guardados e só são refeitos quando muda a faixa no grupo, um aviso ou as taxas, ou quando
   os números mudaram e o texto tem 7 dias. Cada texto custa uma fração de centavo de dólar; o GitHub Actions faz até
   1.000 por dia, dos maiores fundos para os menores. A chave da API fica nos Secrets do repositório, nunca no código.
+
+## Fase 7: o que diz o regulamento
+
+`src/ler_regulamentos.py` responde, para cada fundo, quatro perguntas sobre o regulamento: **exterior** (pode
+investir lá fora? até quanto?), **crédito privado** (até quanto? há limite por emissor?), **alavancagem e
+derivativos** (só proteção ou também para aumentar a exposição?) e **resgate e saída** (carência, taxa de saída,
+regras para fechar o fundo a resgates). A investigação (`src/investigar_regulamentos.py`) mostrou que 99,9% das
+classes do site têm regulamento nos dados abertos da CVM, com link para o arquivo, e que o texto sai dos PDFs sem OCR.
+
+- **Download.** A lista de documentos da CVM aponta o regulamento mais recente de cada classe. O script baixa só os
+  novos ou que mudaram, com um segundo de pausa entre um e outro, e guarda o texto comprimido. Lê PDF, DOCX e o PDF
+  em base64 do Fundos.NET.
+- **Respostas com prova.** A IA responde cada pergunta com uma resposta curta, uma explicação e até 5 trechos copiados
+  do regulamento. O código procura cada trecho no texto, letra por letra (ignorando espaços e pontuação, que a leitura
+  do PDF bagunça; numa tabela, aceita pedaços próximos fora de ordem, porque o PDF às vezes troca a ordem das
+  colunas). A página mostra o trecho como está no documento, com o número da página, e não como a IA copiou.
+- **Conferência.** Todo número da resposta precisa estar nos trechos (20,00% e 20% contam como o mesmo número);
+  palavras de recomendação ou previsão reprovam. Resposta reprovada não vai para o site. No teste com os 40 maiores
+  fundos, 91% das respostas passaram; as reprovadas eram quase todas prazos ou limites que a IA citou sem copiar o
+  trecho que os comprova.
+- **Custo.** Um regulamento tem uns 24 mil tokens. Os 8 mil fundos custam uns US$ 25 uma vez só, feitos aos poucos
+  (até 600 por dia no GitHub Actions, em umas duas semanas); depois, só os regulamentos que mudarem são lidos de novo.
+  Os pedidos à IA são segurados para ficar abaixo do limite de tokens por minuto da conta da API.
 
 ## Por que a unidade é a classe de cotas
 
