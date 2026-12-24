@@ -89,8 +89,9 @@ def avisos_da_classe(c, tem_12m, espelho_de, de_fundos, parecido, taxa_indexados
         mes = MESES[int(de_fundos["data"][5:7]) - 1] + " de " + de_fundos["data"][:4]
         quanto = ("Praticamente todo o dinheiro" if de_fundos["fracao"] >= 0.98
                   else f"Cerca de {round(100 * de_fundos['fracao'])}% do dinheiro")
+        cotistas = "1 fundo é cotista" if de_fundos["fundos"] == 1 else f"{de_fundos['fundos']} fundos são cotistas"
         avisos.append(f"{quanto} deste fundo vem de outros fundos "
-                      f"({de_fundos['fundos']} fundos são cotistas dele, pela carteira de {mes} na CVM). Na prática, "
+                      f"({cotistas} dele, pela carteira de {mes} na CVM). Na prática, "
                       "quem investe entra por um desses fundos: a aplicação mínima, as taxas e os prazos que valem "
                       "são os do fundo por onde se entra, e não os desta página.")
     if c["patrimonio"] is not None and c["patrimonio"] < PL_MINIMO:

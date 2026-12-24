@@ -79,7 +79,7 @@ jobs:
       - name: "Fase 7: textos dos fundos (IA, conferidos pelo código)"
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-          LIMITE_TEXTOS: "300"
+          LIMITE_TEXTOS: "1000"
         run: python -u src/gerar_textos.py
 
       - name: Guardar os dados baixados para amanhã

@@ -38,6 +38,7 @@ python -u src/calcular_metricas.py
 python -u src/calcular_sobrevivencia.py
 python -u src/calcular_parecido_indice.py
 python -u src/gerar_site.py
+python -u src/gerar_textos.py        (precisa da variável ANTHROPIC_API_KEY; sem ela, pula os textos novos)
 python -u src/conferir_site.py
 python -m http.server 8000 --directory site
 ```
@@ -58,7 +59,7 @@ Os dados ficam em `data/` e as saídas em `outputs/`. As duas pastas não vão p
 | 4 | Carteira (CDA): fundos espelho, fundos que recebem o dinheiro de outros fundos e o teste do "Ibovespa disfarçado" | feita |
 | 5 | Site, primeira versão: busca e página do fundo no GitHub Pages | feita |
 | 6 | Automação: GitHub Actions atualizando tudo todo dia | feita |
-| 7 | IA: explicação de cada fundo com os números conferidos; busca nos regulamentos | |
+| 7 | IA: explicação de cada fundo com os números conferidos; busca nos regulamentos | em andamento (textos dos fundos no ar) |
 | 8 | Uso real: medir o uso e avisar sobre mudanças importantes | |
 
 ## Fase 0: o escopo
@@ -184,6 +185,25 @@ falta (os dados dos dias anteriores ficam guardados no cache do GitHub), roda as
 Pages. Antes de publicar, `src/conferir_site.py` confere o número de fundos, a data dos dados, o CDI de 12 meses, a
 fração de fundos com 12 meses de dados e o % do CDI mediano dos 5 maiores fundos de renda fixa; se algo vier
 absurdo, nada é publicado e o site continua com a versão anterior.
+
+## Fase 7: o texto de cada fundo
+
+`src/gerar_textos.py` escreve, para cada fundo, um parágrafo curto em português simples ("Em poucas palavras", no
+topo da página), com o Claude Haiku 5.5 da Anthropic. A regra é a do projeto: o código calcula, a IA explica, o código
+confere.
+
+- **Ficha.** A IA não vê o banco de dados: recebe só uma ficha com números já calculados, escritos como na página
+  ("+12,6%", "90% do CDI", "1,25% ao ano"), a posição no grupo em palavras ("entre os 25% que menos renderam") e os
+  avisos do fundo.
+- **Regras.** Só fatos da ficha; nada sobre estratégia ou carteira (a ficha não diz); sem recomendar, sem prever, sem
+  datas; de 3 a 5 frases.
+- **Conferência.** Todo número do texto precisa estar na ficha; palavras de recomendação ou previsão ("recomendo",
+  "compre", "vai subir", "garantido", "vale a pena") reprovam o texto; tamanho e formato também são checados. Um texto
+  reprovado ganha uma segunda tentativa e, se falhar de novo, a página fica sem texto. No primeiro teste, a conferência
+  barrou um número que a IA tinha calculado por conta própria.
+- **Custo.** Os textos ficam guardados e só são refeitos quando muda a faixa no grupo, um aviso ou as taxas, ou quando
+  os números mudaram e o texto tem 7 dias. Cada texto custa uma fração de centavo de dólar; o GitHub Actions faz até
+  1.000 por dia, dos maiores fundos para os menores. A chave da API fica nos Secrets do repositório, nunca no código.
 
 ## Por que a unidade é a classe de cotas
 

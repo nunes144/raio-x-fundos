@@ -246,10 +246,7 @@ async function iniciar() {
       <span class="etiqueta">comparado com: ${escapar(f.referencia)}</span>
     </div>
     ${f.avisos.length ? `<div class="avisos"><strong>Atenção</strong><ul>${f.avisos.map((a) => `<li>${escapar(a)}</li>`).join("")}</ul></div>` : ""}
-    ${f.explicacao ? `<h2>Em poucas palavras</h2><div class="bloco"><p>${escapar(f.explicacao)}</p>
-      <p class="sub">Texto escrito por IA (Claude, da Anthropic) em ${data(f.explicacao_data)}, só com os números desta
-      página naquele dia; todos os números citados foram conferidos automaticamente. Não é recomendação de
-      investimento.</p></div>` : ""}
+    ${f.explicacao ? `<h2>Em poucas palavras</h2><div class="bloco"><p>${escapar(f.explicacao)}</p></div>` : ""}
     ${f.janelas.length ? `
       <div class="janelas">${botoes}</div>
       <p class="sub" id="periodo"></p>
