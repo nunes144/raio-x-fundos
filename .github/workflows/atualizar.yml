@@ -66,6 +66,9 @@ jobs:
       - name: "Fase 3: métricas"
         run: python -u src/calcular_metricas.py
 
+      - name: "Fase 3: viés de sobrevivência"
+        run: python -u src/calcular_sobrevivencia.py
+
       - name: "Fase 4: parecido com o Ibovespa"
         run: python -u src/calcular_parecido_indice.py
 

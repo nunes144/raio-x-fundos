@@ -50,7 +50,20 @@ function posicao(j) {
       ${barra(j.percentil_volatilidade, "oscilou mais", "oscilou menos")}</div>
     <div class="posicao">Teve uma pior queda menor que <strong>${j.percentil_pior_queda}%</strong> deles.
       ${barra(j.percentil_pior_queda, "caiu mais", "caiu menos")}</div>
-    <p class="sub">Isso mostra onde o fundo ficou no passado, não onde vai ficar.</p>`;
+    <p class="sub">Isso mostra onde o fundo ficou no passado, não onde vai ficar.</p>${sobreviventes(j.meses)}`;
+}
+
+// Viés de sobrevivência: a comparação é só com os fundos que existem hoje; os que fecharam no caminho somem dela.
+function sobreviventes(meses) {
+  const s = (fundo.sobrevivencia || []).find((x) => x.meses === meses);
+  if (!s || s.existiam < 30 || s.fracao_fecharam < 0.05) return "";
+  const tempo = meses === 12 ? "12 meses" : `${meses / 12} anos`;
+  const pior = s.fecharam >= 20 && s.fracao_fechadas_abaixo_do_meio >= 0.55;
+  return `<p class="sub"><strong>Fundos que ficaram pelo caminho:</strong> dos fundos de ${escapar(fundo.classificacao)}
+    que existiam há ${tempo} (com pelo menos R$ 10 milhões), ${Math.round(100 * s.fracao_fecharam)}% fecharam ou foram
+    incorporados por outro fundo até hoje${pior ? `, e ${Math.round(100 * s.fracao_fechadas_abaixo_do_meio)}% deles
+    rendiam menos que a maioria do grupo antes de fechar. Como a comparação acima é só com os que sobraram, ficar no
+    meio deste grupo é um pouco melhor do que parece` : ". A comparação acima é só com os que sobraram"}.</p>`;
 }
 
 function consistencia() {

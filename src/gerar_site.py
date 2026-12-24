@@ -15,7 +15,9 @@ principal lista os espelhos dele que estão no site. Fundo principal que recebe 
 (tabela cda_cotas) ganha um aviso: quem investe de fato entra por um desses fundos, e a aplicação mínima, as taxas e
 os prazos que valem são os do fundo por onde se entra. Fundo de ações marcado como parecido com o Ibovespa (tabela
 parecido_indice, de calcular_parecido_indice.py) ganha um aviso só com números: o quanto andou junto com o índice, a
-taxa que cobra e a taxa mediana dos fundos de índice do site.
+taxa que cobra e a taxa mediana dos fundos de índice do site. Cada página leva também, do seu grupo CVM, os números
+do viés de sobrevivência (tabela sobrevivencia, de calcular_sobrevivencia.py): quantos fundos fecharam no caminho em
+cada janela e como iam antes de fechar, para a página avisar ao lado da comparação com o grupo.
 
 site/dados/ não vai para o GitHub (fica no .gitignore): ele é gerado de novo a cada atualização. Na Fase 6, o
 GitHub Actions gera e publica tudo sozinho.
@@ -185,6 +187,17 @@ def main():
     else:
         print("  Aviso: sem a tabela parecido_indice (rode calcular_parecido_indice.py); as páginas saem sem ela.")
 
+    # Viés de sobrevivência por grupo CVM e janela, de calcular_sobrevivencia.py
+    sobrevivencia = {}
+    if "sobrevivencia" in tabelas:
+        for linha in linhas(banco, """
+                SELECT grupo, janela_meses AS meses, existiam_no_comeco AS existiam, fecharam, fracao_fecharam,
+                       percentil_mediano_fechadas, fracao_fechadas_abaixo_do_meio
+                FROM sobrevivencia ORDER BY grupo, janela_meses"""):
+            sobrevivencia.setdefault(linha.pop("grupo"), []).append(linha)
+    else:
+        print("  Aviso: sem a tabela sobrevivencia (rode calcular_sobrevivencia.py); as páginas saem sem ela.")
+
     print("Montando as séries semanais (base 100)...", flush=True)
     banco.execute(f"""
         CREATE TEMP TABLE semanal AS
@@ -247,7 +260,7 @@ def main():
         parecido = next((p for p in parece if p["meses"] == 12 and p["parecido"]), None)
         pagina = {**c, "janelas": janelas, "grafico": grafico, "espelho_de": ligado,
                   "espelhos": espelhos_deste.get(c["cnpj"], []), "principal": de_fundos is not None,
-                  "parecenca_ibovespa": parece,
+                  "parecenca_ibovespa": parece, "sobrevivencia": sobrevivencia.get(c["classificacao"], []),
                   "avisos": avisos_da_classe(c, doze is not None, ligado, de_fundos, parecido, taxa_indexados)}
         escrever(os.path.join(DESTINO, "fundos", f"{c['cnpj']}.json"), pagina)
         indice.append({"c": c["cnpj"], "n": c["nome"], "g": c["gestor"], "t": c["classificacao"],
