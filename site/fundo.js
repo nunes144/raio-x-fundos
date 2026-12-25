@@ -265,7 +265,7 @@ async function iniciar() {
     pagina.innerHTML = `<p>Não encontrei esse fundo. <a href="index.html">Voltar para a busca</a>.</p>`;
     return;
   }
-  document.title = `${fundo.nome} | raio-x-fundos`;
+  document.title = `${fundo.nome} | Raio-X dos Fundos`;
   const f = fundo;
   const botoes = [12, 36, 60].map((m) => {
     const existe = f.janelas.some((j) => j.meses === m);
