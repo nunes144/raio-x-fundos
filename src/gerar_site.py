@@ -227,7 +227,7 @@ def main():
         "avisos": ["Rentabilidade passada não é garantia de rentabilidade futura.",
                    "Análise informativa, não recomendação de investimento."],
         "fonte": "Dados: Portal de Dados Abertos da CVM (licença ODbL), Banco Central do Brasil (CDI e dólar PTAX) "
-                 "e B3 (Ibovespa). Cálculos do projeto raio-x-fundos.",
+                 "e B3 (Ibovespa). Cálculos do projeto Raio-X dos Fundos.",
         "classes": len(classes),
     }
     escrever(os.path.join(DESTINO, "geral.json"), geral)
